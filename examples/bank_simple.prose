@@ -1,28 +1,28 @@
 # Simplified Bank Test - No infinite loop
 
-A Dictionary named risk-registry exists.
-Inside risk-registry, "Overdraft" maps to "HIGH RISK".
-Inside risk-registry, "Standard" maps to "LOW RISK".
+a dictionary named risk-registry exists.
+inside risk-registry, "Overdraft" maps to "HIGH RISK".
+inside risk-registry, "Standard" maps to "LOW RISK".
 
-A Account named primary exists.
-primary's balance is 500.
-primary's owner is "Bob".
+an account named primary exists.
+set primary's balance to 500.
+set primary's owner to "Bob".
 
-A Text named warning-log exists as follows until EndLog:
+a text named warning-log exists as follows until EndLog
     =========================================
     CRITICAL: Account values dropped below 0.
     Investigation mandatory.
     =========================================
 EndLog
 
-Print "Initial balance: " followed by primary's balance.
+print "Initial balance: " followed by primary's balance.
 
-Whenever primary's balance changes
-    If primary's balance is less than 0
-        Print warning-log.
-        Print "Status: " followed by (the value for "Overdraft" inside risk-registry).
+whenever primary's balance changes
+    if primary's balance is less than 0
+        print warning-log.
+        print "Status: " followed by (dict-get(risk-registry, "Overdraft")).
 
 # Trigger the overdraft
-Lower primary's balance by 600.
+lower primary's balance by 600.
 
-Print "Final balance: " followed by primary's balance.
+print "Final balance: " followed by primary's balance.

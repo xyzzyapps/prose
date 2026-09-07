@@ -4,11 +4,11 @@
  * Order (top to bottom):
  *   1. Capitals
  *   2. Assignment
- *   3. True, False, Not
+ *   3. true, false, not
  *   4. Numbers and operators
  *   5. Indexing
- *   6. Lists: transformed-by, filtered-by, Keep
- *   7. Break and Continue
+ *   6. Lists: transformed-by, filtered-by, keep
+ *   7. break and continue
  *   8. Fields
  *   9. Typed verbs
  *  10. Anaphora and interpolation
@@ -17,7 +17,7 @@
  *  13. Lexer details
  *  14. REPL completion
  *
- * Run: node --test test/test_language.js
+ * run: node --test test/test_language.js
  */
 
 import { describe, it } from 'node:test';
@@ -47,57 +47,78 @@ function parseOnly(source, recover = false) {
 // 1. Capitals
 // ---------------------------------------------------------------------------
 
-describe('1. Capitals', () => {
-  it('rejects lowercase print in file mode', () => {
-    assert.throws(() => parseOnly('print "hi".\n'), SyntaxError);
+describe('1. Lowercase keywords and names', () => {
+  it('accepts lowercase print', () => {
+    assert.equal(runCode('print "hi".\n').output, 'hi');
   });
 
-  it('rejects a colon after If', () => {
-    assert.throws(() => parseOnly('If x > 5:\n    Print "yes".\n'), SyntaxError);
+  it('rejects a capitalized keyword', () => {
+    assert.throws(
+      () => parseOnly('Print "hi".\n'),
+      (e) => e instanceof SyntaxError && /lowercase/.test(e.message)
+    );
+    assert.throws(() => parseOnly('If x > 5\n    print "yes".\n'), SyntaxError);
+    assert.throws(() => parseOnly('To greet\n    print "yes".\n'), SyntaxError);
   });
 
-  it('accepts Print', () => {
-    assert.equal(runCode('Print "hi".\n').output, 'hi');
+  it('rejects a colon after if', () => {
+    assert.throws(() => parseOnly('if x > 5:\n    print "yes".\n'), SyntaxError);
   });
 
-  it('rejects lowercase verb call', () => {
-    assert.throws(() => runCode('Print (uppercase "hi").\n'));
+  it('accepts a lowercase verb call', () => {
+    assert.equal(runCode('print uppercase("hi").\n').output, 'HI');
   });
 
-  it('accepts capital builtin', () => {
-    assert.equal(runCode('Print (Uppercase "hi").\n').output, 'HI');
+  it('rejects a capitalized builtin verb call', () => {
+    assert.throws(() => runCode('print Uppercase("hi").\n'));
   });
 
   it('rejects a capitalized variable assignment', () => {
-    assert.throws(() => parseOnly('Age is 30.\n'), SyntaxError);
+    assert.throws(() => parseOnly('set Age to 30.\n'), SyntaxError);
   });
 
   it('accepts a lowercase variable assignment', () => {
-    assert.equal(runCode('age is 30.\nPrint age.\n').output, '30');
+    assert.equal(runCode('set age to 30.\nprint age.\n').output, '30');
   });
 
   it('rejects a capitalized declaration name', () => {
-    assert.throws(() => parseOnly('A Number named Age exists.\n'), SyntaxError);
+    assert.throws(() => parseOnly('a number named Age exists.\n'), SyntaxError);
   });
 
   it('rejects a capitalized interpolation name', () => {
-    assert.throws(() => parseOnly('name is "Ada".\nPrint "${Name}".\n'), SyntaxError);
+    assert.throws(() => parseOnly('set name to "Ada".\nprint "${Name}".\n'), SyntaxError);
   });
 
   it('accepts camelCase, snake_case, and kebab-case variables', () => {
-    const { interpreter } = runCode('myScore is 1.\nmy_score is 2.\nmy-score is 3.\n');
+    const { interpreter } = runCode(
+      'set myScore to 1.\nset my_score to 2.\nset my-score to 3.\nset other-name to 5.\n'
+    );
     assert.equal(interpreter.env.lookup('myScore').value, 1);
     assert.equal(interpreter.env.lookup('my_score').value, 2);
     assert.equal(interpreter.env.lookup('my-score').value, 3);
+    assert.equal(interpreter.env.lookup('other-name').value, 5);
+  });
+
+  it('identifier lookup is case-sensitive', () => {
+    assert.equal(
+      runCode('set myScore to 1.\nset myscore to 2.\nprint myScore.\nprint myscore.\n').output,
+      '1\n2'
+    );
   });
 
   it('rejects a capitalized entity name', () => {
-    assert.throws(() => parseOnly('A User named Alice exists.\n'), SyntaxError);
+    assert.throws(() => parseOnly('a user named Alice exists.\n'), SyntaxError);
+  });
+
+  it('rejects a capitalized type name', () => {
+    assert.throws(() => parseOnly('a Person named ada exists.\n'), SyntaxError);
   });
 
   it('interpolates a type slot with a small-case name', () => {
     assert.equal(
-      runCode('To Greet a Person\n    Print "Hi ${person}".\nA Person named ada exists.\nGreet ada.\n').output,
+      runCode(
+        'to greet a person\n    print "Hi ${person}".\na person named ada exists.\ngreet ada.\n'
+      ).output,
       'Hi ada'
     );
   });
@@ -108,32 +129,34 @@ describe('1. Capitals', () => {
 // ---------------------------------------------------------------------------
 
 describe('2. Assignment', () => {
-  it('is and = both assign', () => {
-    const { interpreter } = runCode('a is 1.\nb = 2.\n');
+  it('set assigns; = is not assignment', () => {
+    const { interpreter } = runCode('set a to 1.\nset b to 2.\n');
     assert.equal(interpreter.env.lookup('a').value, 1);
     assert.equal(interpreter.env.lookup('b').value, 2);
+    assert.throws(() => parseOnly('a = 2.\n'), SyntaxError);
   });
 });
 
 // ---------------------------------------------------------------------------
-// 3. True, False, Not
+// 3. true, false, not
 // ---------------------------------------------------------------------------
 
-describe('3. True, False, Not', () => {
-  it('True is 1 and False is 0', () => {
-    assert.equal(runCode('Print True.\nPrint False.\n').output, '1\n0');
+describe('3. true, false, not', () => {
+  it('true is 1 and false is 0', () => {
+    assert.equal(runCode('print true.\nprint false.\n').output, '1\n0');
   });
 
-  it('Not False is true', () => {
-    assert.equal(runCode('If Not False\n    Print "y".\n').output, 'y');
+  it('not false is true', () => {
+    assert.equal(runCode('if not false\n    print "y".\n').output, 'y');
   });
 
-  it('! is Not', () => {
-    assert.equal(runCode('If !False\n    Print "y".\n').output, 'y');
+  it('! is not', () => {
+    assert.equal(runCode('if !false\n    print "y".\n').output, 'y');
   });
 
-  it('lowercase true is not a boolean', () => {
-    assert.throws(() => runCode('Print true.\n'));
+  it('true and false are lowercase literals', () => {
+    assert.equal(runCode('print true.\nprint false.\n').output, '1\n0');
+    assert.throws(() => runCode('print True.\n'));
   });
 });
 
@@ -143,33 +166,33 @@ describe('3. True, False, Not', () => {
 
 describe('4. Numbers and operators', () => {
   it('left to right, no precedence', () => {
-    assert.equal(runCode('Print 2 + 3 * 4.\n').output, '20');
+    assert.equal(runCode('print 2 + 3 * 4.\n').output, '20');
   });
 
   it('parens for intended order', () => {
-    assert.equal(runCode('Print 2 + (3 * 4).\n').output, '14');
+    assert.equal(runCode('print 2 + (3 * 4).\n').output, '14');
   });
 
   it('unary minus', () => {
-    assert.equal(runCode('Print -3.\n').output, '-3');
+    assert.equal(runCode('print -3.\n').output, '-3');
   });
 
   it('scientific number', () => {
-    assert.equal(runCode('Print 1.5e2.\nPrint 1e-3.\n').output, '150\n0.001');
+    assert.equal(runCode('print 1.5e2.\nprint 1e-3.\n').output, '150\n0.001');
   });
 
   it('kebab name vs minus', () => {
-    const { interpreter } = runCode('x-y = 7.\n');
+    const { interpreter } = runCode('set x-y to 7.\n');
     assert.equal(interpreter.env.lookup('x-y').value, 7);
-    assert.equal(runCode('Print 5 - 3.\n').output, '2');
+    assert.equal(runCode('print 5 - 3.\n').output, '2');
   });
 
   it('comparisons', () => {
-    assert.equal(runCode('If 3 > 1 and 2 == 2\n    Print "ok".\n').output, 'ok');
+    assert.equal(runCode('if 3 > 1 and 2 == 2\n    print "ok".\n').output, 'ok');
   });
 
   it('division by zero', () => {
-    assert.throws(() => runCode('Print 1 / 0.\n'), RuntimeError);
+    assert.throws(() => runCode('print 1 / 0.\n'), RuntimeError);
   });
 });
 
@@ -178,38 +201,38 @@ describe('4. Numbers and operators', () => {
 // ---------------------------------------------------------------------------
 
 describe('5. Indexing', () => {
-  const setup = 'A List named xs exists.\nxs contains "a", "b", and "c".\n';
+  const setup = 'a list named xs exists.\nxs contains "a", "b", and "c".\n';
 
   it('at', () => {
-    assert.equal(runCode(setup + 'Print xs at 0.\n').output, 'a');
+    assert.equal(runCode(setup + 'print xs at 0.\n').output, 'a');
   });
 
   it('brackets', () => {
-    assert.equal(runCode(setup + 'Print xs[1].\n').output, 'b');
+    assert.equal(runCode(setup + 'print xs[1].\n').output, 'b');
   });
 
   it('item of', () => {
-    assert.equal(runCode(setup + 'Print item 2 of xs.\n').output, 'c');
+    assert.equal(runCode(setup + 'print item 2 of xs.\n').output, 'c');
   });
 
   it('assign through brackets', () => {
-    assert.equal(runCode(setup + 'xs[0] = "z".\nPrint xs[0].\n').output, 'z');
+    assert.equal(runCode(setup + 'set xs[0] to "z".\nprint xs[0].\n').output, 'z');
   });
 
   it('assign through at', () => {
-    assert.equal(runCode(setup + 'xs at 1 = "q".\nPrint xs at 1.\n').output, 'q');
+    assert.equal(runCode(setup + 'set xs at 1 to "q".\nprint xs at 1.\n').output, 'q');
   });
 });
 
 // ---------------------------------------------------------------------------
-// 6. Lists: transformed-by, filtered-by, Keep
+// 6. Lists: transformed-by, filtered-by, keep
 // ---------------------------------------------------------------------------
 
-describe('6. Lists: transformed-by, filtered-by, Keep', () => {
-  it('transformed-by Double', () => {
+describe('6. Lists: transformed-by, filtered-by, keep', () => {
+  it('transformed-by double', () => {
     assert.equal(
       runCode(
-        'To Double a Number\n    Result is the Number * 2.\nA List named scores exists.\nscores contains 1, 2, and 3.\nPrint scores transformed-by Double.\n'
+        'to double a number\n    return the number * 2.\na list named scores exists.\nscores contains 1, 2, and 3.\nprint map(scores, double).\n'
       ).output,
       '[2, 4, 6]'
     );
@@ -218,16 +241,16 @@ describe('6. Lists: transformed-by, filtered-by, Keep', () => {
   it('filtered-by _', () => {
     assert.equal(
       runCode(
-        'A List named scores exists.\nscores contains 1, 2, and 9.\nPrint scores filtered-by _ > 5.\n'
+        'a list named scores exists.\nscores contains 1, 2, and 9.\nprint filter(scores, _ > 5).\n'
       ).output,
       '[9]'
     );
   });
 
-  it('Keep those others', () => {
+  it('keep those others', () => {
     assert.equal(
       runCode(
-        'A List named scores exists.\nscores contains 1, 8, and 2.\nKeep scores filtered-by _ > 5.\nPrint those.\nPrint others.\n'
+        'a list named scores exists.\nscores contains 1, 8, and 2.\nkeep scores where _ > 5.\nprint those.\nprint others.\n'
       ).output,
       '[8]\n[1, 2]'
     );
@@ -235,23 +258,23 @@ describe('6. Lists: transformed-by, filtered-by, Keep', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 7. Break and Continue
+// 7. break and continue
 // ---------------------------------------------------------------------------
 
-describe('7. Break and Continue', () => {
-  it('Break leaves While', () => {
+describe('7. break and continue', () => {
+  it('break leaves while', () => {
     assert.equal(
       runCode(
-        'n = 0.\nWhile True\n    Increase n by 1.\n    If n == 3\n        Break.\nPrint n.\n'
+        'set n to 0.\nwhile true\n    increase n by 1.\n    if n == 3\n        break.\nprint n.\n'
       ).output,
       '3'
     );
   });
 
-  it('Continue skips the rest of a For-Every body', () => {
+  it('continue skips the rest of a for-every body', () => {
     assert.equal(
       runCode(
-        'A List named xs exists.\nxs contains 1, 2, and 3.\nFor-Every n in xs\n    If n == 2\n        Continue.\n    Print n.\n'
+        'a list named xs exists.\nxs contains 1, 2, and 3.\nfor-every n in xs\n    if n == 2\n        continue.\n    print n.\n'
       ).output,
       '1\n3'
     );
@@ -263,11 +286,10 @@ describe('7. Break and Continue', () => {
 // ---------------------------------------------------------------------------
 
 describe('8. Fields', () => {
-  it("possessive and dot are the same field", () => {
+  it('possessive and dot are the same field', () => {
     assert.equal(
-      runCode(
-        'A User named ada exists.\nada\'s age is 36.\nPrint ada.age.\nPrint ada\'s age.\n'
-      ).output,
+      runCode("a user named ada exists.\nset ada's age to 36.\nprint ada.age.\nprint ada's age.\n")
+        .output,
       '36\n36'
     );
   });
@@ -278,16 +300,17 @@ describe('8. Fields', () => {
 // ---------------------------------------------------------------------------
 
 describe('9. Typed verbs', () => {
-  it('Greet a Person rejects a string', () => {
+  it('greet a person rejects a string', () => {
     assert.throws(
-      () => runCode('To Greet a Person\n    Print the Person.\nGreet "Ada".\n'),
+      () => runCode('to greet a person\n    print the person.\ngreet "Ada".\n'),
       ProseTypeError
     );
   });
 
-  it('Greet a Person accepts an entity', () => {
+  it('greet a person accepts an entity', () => {
     assert.equal(
-      runCode('To Greet a Person\n    Print the Person.\nA Person named ada exists.\nGreet ada.\n').output,
+      runCode('to greet a person\n    print the person.\na person named ada exists.\ngreet ada.\n')
+        .output,
       'ada'
     );
   });
@@ -295,7 +318,7 @@ describe('9. Typed verbs', () => {
   it('alias last word matches type', () => {
     assert.equal(
       runCode(
-        'Set u1 to Dictionary of type is "User" and name is "Al".\nCall u1 the Current Client.\nTo Settle a Client\n    Print the Client\'s name.\nSettle the Current Client.\n'
+        'set u1 to dictionary of type is "user" and name is "Al".\ncall u1 the current client.\nto settle a client\n    print the client\'s name.\nsettle the current client.\n'
       ).output,
       'Al'
     );
@@ -308,11 +331,11 @@ describe('9. Typed verbs', () => {
 
 describe('10. Anaphora and interpolation', () => {
   it('it after a number', () => {
-    assert.equal(runCode('n = 42.\nPrint it.\nPrint the number.\n').output, '42\n42');
+    assert.equal(runCode('set n to 42.\nprint it.\nprint the number.\n').output, '42\n42');
   });
 
   it('interpolates it', () => {
-    assert.equal(runCode('n = 7.\nPrint "x=${it}".\n').output, 'x=7');
+    assert.equal(runCode('set n to 7.\nprint "x=${it}".\n').output, 'x=7');
   });
 });
 
@@ -322,11 +345,11 @@ describe('10. Anaphora and interpolation', () => {
 
 describe('11. Heredoc and quotes', () => {
   it('chevron heredoc', () => {
-    assert.match(runCode('msg <<End\n    hello\nEnd\nPrint msg.\n').output, /hello/);
+    assert.match(runCode('set msg to <<end\n    hello\nend\nprint msg.\n').output, /hello/);
   });
 
   it('double quotes are a string, not a command', () => {
-    assert.equal(runCode('Print "echo hi".\n').output, 'echo hi');
+    assert.equal(runCode('print "echo hi".\n').output, 'echo hi');
   });
 });
 
@@ -336,18 +359,18 @@ describe('11. Heredoc and quotes', () => {
 
 describe('12. Fail-fast vs recover', () => {
   it('file parse throws', () => {
-    assert.throws(() => parseOnly('print "x".\nPrint "y".\n', false), SyntaxError);
+    assert.throws(() => parseOnly('Print "x".\nprint "y".\n', false), SyntaxError);
   });
 
   it('REPL recover continues', () => {
-    const program = parseOnly('print "x".\nPrint "y".\n', true);
+    const program = parseOnly('Print "x".\nprint "y".\n', true);
     const interpreter = new Interpreter();
     const result = interpreter.interpret(program);
     assert.equal(result.output, 'y');
   });
 
   it('REPL recover skips to newline when the period is omitted', () => {
-    const program = parseOnly('print "x"\nPrint "y"\n', true);
+    const program = parseOnly('Print "x"\nprint "y"\n', true);
     const interpreter = new Interpreter();
     const result = interpreter.interpret(program);
     assert.equal(result.output, 'y');
@@ -361,7 +384,7 @@ describe('12. Fail-fast vs recover', () => {
 describe('13. Lexer details', () => {
   it('scientific tokens', () => {
     const toks = new Lexer('1e-3 2.5E+2', '<t>').tokenize();
-    const nums = toks.filter(t => t.type === 'NUMBER').map(t => t.value);
+    const nums = toks.filter((t) => t.type === 'NUMBER').map((t) => t.value);
     assert.deepEqual(nums, ['1e-3', '2.5E+2']);
   });
 });
@@ -377,8 +400,10 @@ describe('14. REPL completion', () => {
   });
 
   it('keyword completion', () => {
-    const [hits] = completer('Pri');
-    assert.ok(hits.includes('Print'));
+    const [hits] = completer('pri');
+    assert.ok(hits.includes('print'));
+    const [capital] = completer('Pri');
+    assert.equal(capital.length, 0);
   });
 
   it('dot-command completion', () => {

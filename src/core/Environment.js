@@ -2,16 +2,17 @@
  * core/Environment.js - Variable scope management for Prose.
  *
  * Implements a scope chain. Each scope is a Map from variable name
- * (lowercased) to Value. Lookups walk the chain; sets go to the
+ * (case-sensitive) to Value. Lookups walk the chain; sets go to the
  * current/innermost scope by default.
  *
  * Also manages:
  *   - Verb (function) definitions keyed by verb name
- *   - Reactive watchers registered by Whenever
+ *   - Reactive watchers registered by whenever
  *   - Discourse / anaphora state (root environment)
  */
 
 import { DiscourseState } from './Discourse.js';
+import { NameError } from './Errors.js';
 
 export class Environment {
   constructor(parent = null) {
@@ -25,6 +26,27 @@ export class Environment {
     this.watchers = [];
     /** @type {DiscourseState|null} owned by the root environment */
     this.discourse = parent ? null : new DiscourseState();
+    /** Root-owned working directory; child scopes share it. */
+    this.workingDirectory = parent ? null : process.cwd();
+    /** Shared resource limits; one object per run. */
+    this.limits = parent ? parent.limits : { steps: null };
+  }
+
+  /** Spend one execution step. Returns false when the budget is exhausted. */
+  spendStep() {
+    const limits = this.limits;
+    if (limits.steps === null) return true;
+    return --limits.steps >= 0;
+  }
+
+  /** @returns {string} */
+  getCwd() {
+    return this.root().workingDirectory;
+  }
+
+  /** @param {string} dir */
+  setCwd(dir) {
+    this.root().workingDirectory = dir;
   }
 
   /** @returns {DiscourseState} */
@@ -42,20 +64,20 @@ export class Environment {
    * @returns {import('./Value.js').Value|null}
    */
   lookup(name) {
-    const key = name.toLowerCase();
+    const key = name;
     if (this.variables.has(key)) return this.variables.get(key);
     if (this.parent) return this.parent.lookup(name);
     return null;
   }
 
   /**
-   * Set a variable in the scope where it was defined, or current scope.
+   * set a variable in the scope where it was defined, or current scope.
    * @param {string} name
    * @param {import('./Value.js').Value} value
    * @param {boolean} [createInCurrent=false] if true, always set in current scope
    */
   set(name, value, createInCurrent = false) {
-    const key = name.toLowerCase();
+    const key = name;
     if (createInCurrent) {
       this.variables.set(key, value);
       return;
@@ -69,7 +91,7 @@ export class Environment {
       }
       scope = scope.parent;
     }
-    // Not found anywhere, create in current
+    // not found anywhere, create in current
     this.variables.set(key, value);
   }
 
@@ -79,7 +101,10 @@ export class Environment {
    * @param {import('./Value.js').Value} value
    */
   define(name, value) {
-    this.variables.set(name.toLowerCase(), value);
+    if (this.verbs.has(verbKey(name))) {
+      throw new NameError(`"${name}" is already a function in this scope`);
+    }
+    this.variables.set(name, value);
   }
 
   // -----------------------------------------------------------------------
@@ -92,7 +117,10 @@ export class Environment {
    * @param {VerbDefinition} def
    */
   defineVerb(verbName, def) {
-    this.verbs.set(verbName.toLowerCase(), def);
+    if (this.variables.has(verbName)) {
+      throw new NameError(`"${verbName}" is already a variable in this scope`);
+    }
+    this.verbs.set(verbKey(verbName), def);
   }
 
   /**
@@ -101,7 +129,7 @@ export class Environment {
    * @returns {VerbDefinition|null}
    */
   lookupVerb(verbName) {
-    const key = verbName.toLowerCase();
+    const key = verbKey(verbName);
     if (this.verbs.has(key)) return this.verbs.get(key);
     if (this.parent) return this.parent.lookupVerb(verbName);
     return null;
@@ -112,7 +140,7 @@ export class Environment {
   // -----------------------------------------------------------------------
 
   /**
-   * Register a reactive Whenever watcher.
+   * Register a reactive whenever watcher.
    * @param {ReactiveWatcher} watcher
    */
   addWatcher(watcher) {
@@ -128,10 +156,9 @@ export class Environment {
    * @param {import('./interpreter/Interpreter.js').Interpreter} interpreter
    */
   fireWatchers(entityName, propertyName, entity, newValue, interpreter) {
-    for (const w of this.watchers) {
-      if (w.entityName.toLowerCase() === entityName.toLowerCase()) {
-        if (w.propertyName === null ||
-            w.propertyName.toLowerCase() === propertyName.toLowerCase()) {
+    for (const w of this.root().watchers) {
+      if (w.entityName === entityName) {
+        if (w.propertyName === null || w.propertyName === propertyName) {
           try {
             w.callback(entity, interpreter);
           } catch (e) {
@@ -147,9 +174,9 @@ export class Environment {
    * Fire watchers for plain variable changes (non-entity).
    */
   fireVarWatchers(varName, newValue, interpreter) {
-    const key = varName.toLowerCase();
-    for (const w of this.watchers) {
-      if (w.entityName.toLowerCase() === key && w.propertyName === null) {
+    const key = varName;
+    for (const w of this.root().watchers) {
+      if (w.entityName === key && w.propertyName === null) {
         try {
           w.callback(null, interpreter);
         } catch (e) {
@@ -178,13 +205,18 @@ export class Environment {
   }
 }
 
+/** `is-divisible-by` and `is_divisible_by` are the same verb; case is kept. */
+export function verbKey(name) {
+  return String(name || '').replace(/[_\s]+/g, '-');
+}
+
 /**
  * Represents a verb (function) definition.
  */
 export class VerbDefinition {
   /**
-   * @param {string} name        verb name, e.g. "Greet"
-   * @param {string[]} params    parameter names, e.g. ["User"] or ["target", "by", "amount"]
+   * @param {string} name        verb name, e.g. "greet"
+   * @param {string[]} params    parameter names, e.g. ["user"] or ["target", "by", "amount"]
    * @param {import('../parser/AST.js').Statement[]} body
    * @param {Environment} closure the environment where the verb was defined
    */

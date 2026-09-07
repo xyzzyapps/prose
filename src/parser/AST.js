@@ -1,7 +1,7 @@
 /**
  * parser/AST.js - Abstract Syntax Tree node definitions for Prose.
  *
- * Every AST node extends Stmt (statement) or Expr (expression).
+ * every AST node extends Stmt (statement) or Expr (expression).
  * Each node carries a line/column for error reporting.
  */
 
@@ -18,12 +18,16 @@ export class ASTNode {
 
 export class Stmt extends ASTNode {
   /** @returns {string} */
-  nodeType() { return 'Stmt'; }
+  nodeType() {
+    return 'Stmt';
+  }
 }
 
 export class Expr extends ASTNode {
   /** @returns {string} */
-  nodeType() { return 'Expr'; }
+  nodeType() {
+    return 'Expr';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -38,17 +42,19 @@ export class Program extends ASTNode {
     super();
     this.statements = statements;
   }
-  nodeType() { return 'Program'; }
+  nodeType() {
+    return 'Program';
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Statements
 // ---------------------------------------------------------------------------
 
-/** `A Number named x exists.` or `A User named alice exists.` */
+/** `a number named x exists.` or `a user named alice exists.` */
 export class VariableDeclaration extends Stmt {
   /**
-   * @param {string} typeName   e.g. "Number", "Text", "User"
+   * @param {string} typeName   e.g. "number", "text", "user"
    * @param {string} varName    e.g. "x", "alice"
    * @param {number} line
    * @param {number} column
@@ -58,7 +64,9 @@ export class VariableDeclaration extends Stmt {
     this.typeName = typeName;
     this.varName = varName;
   }
-  nodeType() { return 'VariableDeclaration'; }
+  nodeType() {
+    return 'VariableDeclaration';
+  }
 }
 
 /** `x is 30.` or `alice's age is 25.` */
@@ -77,10 +85,12 @@ export class Assignment extends Stmt {
     this.value = value;
     this.indexExpr = indexExpr;
   }
-  nodeType() { return 'Assignment'; }
+  nodeType() {
+    return 'Assignment';
+  }
 }
 
-/** `Print expression.` */
+/** `print expression.` */
 export class PrintStmt extends Stmt {
   /**
    * @param {Expr} expression
@@ -91,10 +101,12 @@ export class PrintStmt extends Stmt {
     super(line, column);
     this.expression = expression;
   }
-  nodeType() { return 'PrintStmt'; }
+  nodeType() {
+    return 'PrintStmt';
+  }
 }
 
-/** `If condition: ... Otherwise: ...` with optional else-if chains */
+/** `if condition: ... otherwise: ...` with optional else-if chains */
 export class IfStmt extends Stmt {
   /**
    * @param {Expr} condition
@@ -107,14 +119,16 @@ export class IfStmt extends Stmt {
   constructor(condition, thenBlock, elseBlock, elseIfs = [], line = 0, column = 0) {
     super(line, column);
     this.condition = condition;
-    this.thenBlock = thenBlock;   // Stmt[]
-    this.elseBlock = elseBlock;   // Stmt[] (may be empty [])
-    this.elseIfs = elseIfs;       // [{condition: Expr, body: Stmt[]}, ...]
+    this.thenBlock = thenBlock; // Stmt[]
+    this.elseBlock = elseBlock; // Stmt[] (may be empty [])
+    this.elseIfs = elseIfs; // [{condition: Expr, body: Stmt[]}, ...]
   }
-  nodeType() { return 'IfStmt'; }
+  nodeType() {
+    return 'IfStmt';
+  }
 }
 
-/** `While condition: ...` */
+/** `while condition: ...` */
 export class WhileStmt extends Stmt {
   /**
    * @param {Expr} condition
@@ -127,10 +141,12 @@ export class WhileStmt extends Stmt {
     this.condition = condition;
     this.body = body;
   }
-  nodeType() { return 'WhileStmt'; }
+  nodeType() {
+    return 'WhileStmt';
+  }
 }
 
-/** `For every X in Y: ...` */
+/** `for every X in Y: ...` */
 export class ForEveryStmt extends Stmt {
   /**
    * @param {string} iteratorVar
@@ -145,13 +161,15 @@ export class ForEveryStmt extends Stmt {
     this.collectionName = collectionName;
     this.body = body;
   }
-  nodeType() { return 'ForEveryStmt'; }
+  nodeType() {
+    return 'ForEveryStmt';
+  }
 }
 
-/** `To Greet a Person:` — params are types */
+/** `to greet a person:` — params are types */
 export class VerbDefinition extends Stmt {
   /**
-   * @param {string} name       verb name, e.g. "Greet"
+   * @param {string} name       verb name, e.g. "greet"
    * @param {string[]} params   parameter names
    * @param {Stmt[]} body
    * @param {number} line
@@ -165,7 +183,9 @@ export class VerbDefinition extends Stmt {
     this.body = body;
     this.slots = slots;
   }
-  nodeType() { return 'VerbDefinition'; }
+  nodeType() {
+    return 'VerbDefinition';
+  }
 }
 
 /** `VerbName args.` */
@@ -181,10 +201,12 @@ export class VerbCall extends Stmt {
     this.verbName = verbName;
     this.args = args;
   }
-  nodeType() { return 'VerbCall'; }
+  nodeType() {
+    return 'VerbCall';
+  }
 }
 
-/** `Label "name".` */
+/** `label "name".` */
 export class LabelStmt extends Stmt {
   /**
    * @param {string} name
@@ -195,10 +217,12 @@ export class LabelStmt extends Stmt {
     super(line, column);
     this.name = name;
   }
-  nodeType() { return 'LabelStmt'; }
+  nodeType() {
+    return 'LabelStmt';
+  }
 }
 
-/** `Jump to the label "name".` */
+/** `jump to the label "name".` */
 export class JumpStmt extends Stmt {
   /**
    * @param {string} labelName
@@ -209,10 +233,12 @@ export class JumpStmt extends Stmt {
     super(line, column);
     this.labelName = labelName;
   }
-  nodeType() { return 'JumpStmt'; }
+  nodeType() {
+    return 'JumpStmt';
+  }
 }
 
-/** `Execute the text inside variable.` */
+/** `execute the text inside variable.` */
 export class ExecuteStmt extends Stmt {
   /**
    * @param {string} varName
@@ -223,10 +249,12 @@ export class ExecuteStmt extends Stmt {
     super(line, column);
     this.varName = varName;
   }
-  nodeType() { return 'ExecuteStmt'; }
+  nodeType() {
+    return 'ExecuteStmt';
+  }
 }
 
-/** `Inside dictName, "key" maps to value.` */
+/** `inside dictName, "key" maps to value.` */
 export class DictionarySetStmt extends Stmt {
   /**
    * @param {string} dictName
@@ -241,7 +269,9 @@ export class DictionarySetStmt extends Stmt {
     this.key = key;
     this.value = value;
   }
-  nodeType() { return 'DictionarySetStmt'; }
+  nodeType() {
+    return 'DictionarySetStmt';
+  }
 }
 
 /** `ListName contains item1, item2, and item3.` */
@@ -257,13 +287,15 @@ export class ListAddStmt extends Stmt {
     this.listName = listName;
     this.items = items;
   }
-  nodeType() { return 'ListAddStmt'; }
+  nodeType() {
+    return 'ListAddStmt';
+  }
 }
 
-/** `Find every Type in collection whose property is value.` */
+/** `find every Type in collection whose property is value.` */
 export class QueryStmt extends Stmt {
   /**
-   * @param {string} typeName    e.g. "User"
+   * @param {string} typeName    e.g. "user"
    * @param {string} collection  e.g. "Staff"
    * @param {string} property    e.g. "role"
    * @param {Expr} value         e.g. "Administrator"
@@ -277,10 +309,12 @@ export class QueryStmt extends Stmt {
     this.property = property;
     this.value = value;
   }
-  nodeType() { return 'QueryStmt'; }
+  nodeType() {
+    return 'QueryStmt';
+  }
 }
 
-/** `Whenever entity's property changes: ...` */
+/** `whenever entity's property changes: ...` */
 export class WheneverStmt extends Stmt {
   /**
    * @param {string} entityName
@@ -295,10 +329,12 @@ export class WheneverStmt extends Stmt {
     this.propertyName = propertyName;
     this.body = body;
   }
-  nodeType() { return 'WheneverStmt'; }
+  nodeType() {
+    return 'WheneverStmt';
+  }
 }
 
-/** `Increase/Lower/Set variable by/to value.` - arithmetic mutation */
+/** `increase/lower/set variable by/to value.` - arithmetic mutation */
 export class MutationStmt extends Stmt {
   /**
    * @param {string} operation   'increase', 'decrease'/'lower', 'set'
@@ -308,17 +344,20 @@ export class MutationStmt extends Stmt {
    * @param {number} line
    * @param {number} column
    */
-  constructor(operation, entity, target, value, line, column) {
+  constructor(operation, entity, target, value, line, column, indexExpr = null) {
     super(line, column);
     this.operation = operation;
     this.entity = entity;
     this.target = target;
     this.value = value;
+    this.indexExpr = indexExpr;
   }
-  nodeType() { return 'MutationStmt'; }
+  nodeType() {
+    return 'MutationStmt';
+  }
 }
 
-/** `Result is value.` - return from a verb */
+/** `return value.` - return from a verb */
 export class ResultStmt extends Stmt {
   /**
    * @param {Expr} value
@@ -329,7 +368,9 @@ export class ResultStmt extends Stmt {
     super(line, column);
     this.value = value;
   }
-  nodeType() { return 'ResultStmt'; }
+  nodeType() {
+    return 'ResultStmt';
+  }
 }
 
 /** Inline expression evaluated as a statement (for side-effects in parenthesized expressions) */
@@ -343,11 +384,13 @@ export class ExpressionStmt extends Stmt {
     super(line, column);
     this.expression = expression;
   }
-  nodeType() { return 'ExpressionStmt'; }
+  nodeType() {
+    return 'ExpressionStmt';
+  }
 }
 
 /**
- * `Using [verbName] parse { dslContent }` or `Using [verbName] process { ... }`
+ * `using [verbName] parse { dslContent }` or `using [verbName] process { ... }`
  * Passes the raw DSL text block to a verb for custom parsing.
  */
 export class UsingStmt extends Stmt {
@@ -362,11 +405,13 @@ export class UsingStmt extends Stmt {
     this.verbName = verbName;
     this.dslText = dslText;
   }
-  nodeType() { return 'UsingStmt'; }
+  nodeType() {
+    return 'UsingStmt';
+  }
 }
 
 /**
- * `` Execute the shell command `cmd`. `` - run an OS command.
+ * `` execute the shell command `cmd`. `` - run an OS command.
  */
 export class ShellStmt extends Stmt {
   /**
@@ -378,7 +423,9 @@ export class ShellStmt extends Stmt {
     super(line, column);
     this.commandExpr = commandExpr;
   }
-  nodeType() { return 'ShellStmt'; }
+  nodeType() {
+    return 'ShellStmt';
+  }
 }
 
 /**
@@ -394,7 +441,9 @@ export class ShellExpr extends Expr {
     super(line, column);
     this.commandExpr = commandExpr;
   }
-  nodeType() { return 'ShellExpr'; }
+  nodeType() {
+    return 'ShellExpr';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -414,7 +463,9 @@ export class LiteralExpr extends Expr {
     this.valueType = valueType;
     this.rawValue = rawValue;
   }
-  nodeType() { return 'LiteralExpr'; }
+  nodeType() {
+    return 'LiteralExpr';
+  }
 }
 
 /** Variable reference */
@@ -428,7 +479,9 @@ export class VariableExpr extends Expr {
     super(line, column);
     this.name = name;
   }
-  nodeType() { return 'VariableExpr'; }
+  nodeType() {
+    return 'VariableExpr';
+  }
 }
 
 /** Entity property access: `Alice's age` */
@@ -444,7 +497,9 @@ export class PropertyAccessExpr extends Expr {
     this.entity = entity;
     this.property = property;
   }
-  nodeType() { return 'PropertyAccessExpr'; }
+  nodeType() {
+    return 'PropertyAccessExpr';
+  }
 }
 
 /** Binary operation: `X followed by Y`, `X is greater than Y`, etc. */
@@ -464,10 +519,12 @@ export class BinaryOpExpr extends Expr {
     this.op = op;
     this.right = right;
   }
-  nodeType() { return 'BinaryOpExpr'; }
+  nodeType() {
+    return 'BinaryOpExpr';
+  }
 }
 
-/** Inline verb call used as an expression: `(Greet Target)` */
+/** Inline verb call used as an expression: `(greet Target)` */
 export class CallExpr extends Expr {
   /**
    * @param {string} verbName
@@ -480,10 +537,12 @@ export class CallExpr extends Expr {
     this.verbName = verbName;
     this.args = args;
   }
-  nodeType() { return 'CallExpr'; }
+  nodeType() {
+    return 'CallExpr';
+  }
 }
 
-/** Dictionary value lookup: `the value for "key" inside dict` */
+/** dictionary value lookup: `dict-get(dict, "key")` */
 export class DictionaryAccessExpr extends Expr {
   /**
    * @param {string} dictName
@@ -496,14 +555,16 @@ export class DictionaryAccessExpr extends Expr {
     this.dictName = dictName;
     this.key = key;
   }
-  nodeType() { return 'DictionaryAccessExpr'; }
+  nodeType() {
+    return 'DictionaryAccessExpr';
+  }
 }
 
 // ---------------------------------------------------------------------------
-// New: Try/Catch, File I/O, JSON, Logic operators
+// New: try/catch, File I/O, json, Logic operators
 // ---------------------------------------------------------------------------
 
-/** `Try: ... Catch: ...` or `Try: ... Catch the error: ...` */
+/** `try: ... catch: ...` or `try: ... catch the error: ...` */
 export class TryStmt extends Stmt {
   /**
    * @param {Stmt[]} tryBlock
@@ -518,10 +579,12 @@ export class TryStmt extends Stmt {
     this.catchBlock = catchBlock;
     this.errorVar = errorVar;
   }
-  nodeType() { return 'TryStmt'; }
+  nodeType() {
+    return 'TryStmt';
+  }
 }
 
-/** `Read the file [path] into [var].` */
+/** `read the file [path] into [var].` */
 export class ReadFileStmt extends Stmt {
   /**
    * @param {Expr} pathExpr
@@ -534,10 +597,12 @@ export class ReadFileStmt extends Stmt {
     this.pathExpr = pathExpr;
     this.targetVar = targetVar;
   }
-  nodeType() { return 'ReadFileStmt'; }
+  nodeType() {
+    return 'ReadFileStmt';
+  }
 }
 
-/** `Write [expr] to the file [path].` */
+/** `write [expr] to the file [path].` */
 export class WriteFileStmt extends Stmt {
   /**
    * @param {Expr} valueExpr
@@ -550,13 +615,15 @@ export class WriteFileStmt extends Stmt {
     this.valueExpr = valueExpr;
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'WriteFileStmt'; }
+  nodeType() {
+    return 'WriteFileStmt';
+  }
 }
 
-/** `the parsed JSON of [expr]` - parses a JSON string into dict/list */
+/** `parse-json([expr])` - parses a json string into dict/list */
 export class JsonParseExpr extends Expr {
   /**
-   * @param {Expr} sourceExpr  expression evaluating to JSON text
+   * @param {Expr} sourceExpr  expression evaluating to json text
    * @param {number} line
    * @param {number} column
    */
@@ -564,7 +631,9 @@ export class JsonParseExpr extends Expr {
     super(line, column);
     this.sourceExpr = sourceExpr;
   }
-  nodeType() { return 'JsonParseExpr'; }
+  nodeType() {
+    return 'JsonParseExpr';
+  }
 }
 
 /** Logical combination: `X and Y`, `X or Y` */
@@ -582,11 +651,13 @@ export class LogicalExpr extends Expr {
     this.op = op;
     this.right = right;
   }
-  nodeType() { return 'LogicalExpr'; }
+  nodeType() {
+    return 'LogicalExpr';
+  }
 }
 
 // ---------------------------------------------------------------------------
-// New: Env var, HTTP fetch, Range for, Pipe shell, Include
+// New: Env var, HTTP fetch, Range for, Pipe shell, include
 // ---------------------------------------------------------------------------
 
 /** `the environment variable "HOME"` */
@@ -595,19 +666,23 @@ export class EnvVarExpr extends Expr {
     super(line, column);
     this.nameExpr = nameExpr;
   }
-  nodeType() { return 'EnvVarExpr'; }
+  nodeType() {
+    return 'EnvVarExpr';
+  }
 }
 
-/** `the fetched content of the url "..."` */
+/** `fetch("...")` */
 export class FetchExpr extends Expr {
   constructor(urlExpr, line, column) {
     super(line, column);
     this.urlExpr = urlExpr;
   }
-  nodeType() { return 'FetchExpr'; }
+  nodeType() {
+    return 'FetchExpr';
+  }
 }
 
-/** `For every Number from 1 to 10:` */
+/** `for every number from 1 to 10:` */
 export class RangeForStmt extends Stmt {
   constructor(iteratorVar, fromExpr, toExpr, body, line, column) {
     super(line, column);
@@ -616,88 +691,106 @@ export class RangeForStmt extends Stmt {
     this.toExpr = toExpr;
     this.body = body;
   }
-  nodeType() { return 'RangeForStmt'; }
+  nodeType() {
+    return 'RangeForStmt';
+  }
 }
 
-/** `Run the shell command "a" and pipe to "b".` */
+/** `run the shell command "a" and pipe to "b".` */
 export class PipeShellStmt extends Stmt {
   constructor(cmd1Expr, cmd2Expr, line, column) {
     super(line, column);
     this.cmd1Expr = cmd1Expr;
     this.cmd2Expr = cmd2Expr;
   }
-  nodeType() { return 'PipeShellStmt'; }
+  nodeType() {
+    return 'PipeShellStmt';
+  }
 }
 
-/** `Include "file.prose".` */
+/** `include "file.prose".` */
 export class IncludeStmt extends Stmt {
   constructor(pathExpr, line, column) {
     super(line, column);
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'IncludeStmt'; }
+  nodeType() {
+    return 'IncludeStmt';
+  }
 }
 
 // ---------------------------------------------------------------------------
-// New: Map/Filter/Sum, Timed blocks, File ops, Extended Whenever
+// New: Map/Filter/sum, Timed blocks, File ops, Extended whenever
 // ---------------------------------------------------------------------------
 
-/** `List is every item in Source transformed by Verb.` */
+/** `list is every item in Source transformed by Verb.` */
 export class MapExpr extends Expr {
   constructor(sourceExpr, verbName, line, column) {
     super(line, column);
     this.sourceExpr = sourceExpr;
     this.verbName = verbName;
   }
-  nodeType() { return 'MapExpr'; }
+  nodeType() {
+    return 'MapExpr';
+  }
 }
 
-/** `List is every item in Source where condition.` */
+/** `list is every item in Source where condition.` */
 export class FilterExpr extends Expr {
   constructor(sourceExpr, condition, line, column) {
     super(line, column);
     this.sourceExpr = sourceExpr;
     this.condition = condition;
   }
-  nodeType() { return 'FilterExpr'; }
+  nodeType() {
+    return 'FilterExpr';
+  }
 }
 
-/** `X is the sum of List.` */
+/** `sum(list)` */
 export class SumExpr extends Expr {
   constructor(sourceExpr, line, column) {
     super(line, column);
     this.sourceExpr = sourceExpr;
   }
-  nodeType() { return 'SumExpr'; }
+  nodeType() {
+    return 'SumExpr';
+  }
 }
 
-/** `After N seconds: ...` */
+/** `after N seconds: ...` */
 export class AfterStmt extends Stmt {
   constructor(secondsExpr, body, line, column) {
     super(line, column);
     this.secondsExpr = secondsExpr;
     this.body = body;
   }
-  nodeType() { return 'AfterStmt'; }
+  nodeType() {
+    return 'AfterStmt';
+  }
 }
 
-/** `Every N seconds: ...` */
+/** `every N seconds: ...` */
 export class EveryStmt extends Stmt {
   constructor(secondsExpr, body, line, column) {
     super(line, column);
     this.secondsExpr = secondsExpr;
     this.body = body;
   }
-  nodeType() { return 'EveryStmt'; }
+  nodeType() {
+    return 'EveryStmt';
+  }
 }
 
-/** `Delete the file "path".` */
+/** `delete the file "path".` */
 export class DeleteFileStmt extends Stmt {
   constructor(pathExpr, line, column) {
     super(line, column);
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'DeleteFileStmt'; }
+  nodeType() {
+    return 'DeleteFileStmt';
+  }
 }
 
 /** `the list of files in "dir"` */
@@ -706,64 +799,78 @@ export class ListFilesExpr extends Expr {
     super(line, column);
     this.dirExpr = dirExpr;
   }
-  nodeType() { return 'ListFilesExpr'; }
+  nodeType() {
+    return 'ListFilesExpr';
+  }
 }
 
-/** `Make the directory "path".` */
+/** `make the directory "path".` */
 export class MkdirStmt extends Stmt {
   constructor(pathExpr, line, column) {
     super(line, column);
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'MkdirStmt'; }
+  nodeType() {
+    return 'MkdirStmt';
+  }
 }
 
-/** `Change directory to "path".` */
+/** `change directory to "path".` */
 export class ChdirStmt extends Stmt {
   constructor(pathExpr, line, column) {
     super(line, column);
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'ChdirStmt'; }
+  nodeType() {
+    return 'ChdirStmt';
+  }
 }
 
-/** `Copy the file "from" to "to".` */
+/** `copy the file "from" to "to".` */
 export class CopyFileStmt extends Stmt {
   constructor(fromExpr, toExpr, line, column) {
     super(line, column);
     this.fromExpr = fromExpr;
     this.toExpr = toExpr;
   }
-  nodeType() { return 'CopyFileStmt'; }
+  nodeType() {
+    return 'CopyFileStmt';
+  }
 }
 
-/** `Rename the file "from" to "to".` */
+/** `rename the file "from" to "to".` */
 export class RenameFileStmt extends Stmt {
   constructor(fromExpr, toExpr, line, column) {
     super(line, column);
     this.fromExpr = fromExpr;
     this.toExpr = toExpr;
   }
-  nodeType() { return 'RenameFileStmt'; }
+  nodeType() {
+    return 'RenameFileStmt';
+  }
 }
 
-/** `Touch the file "path".` */
+/** `touch the file "path".` */
 export class TouchFileStmt extends Stmt {
   constructor(pathExpr, line, column) {
     super(line, column);
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'TouchFileStmt'; }
+  nodeType() {
+    return 'TouchFileStmt';
+  }
 }
 
-/** `Append expr to the file "path".` */
+/** `append expr to the file "path".` */
 export class AppendFileStmt extends Stmt {
   constructor(valueExpr, pathExpr, line, column) {
     super(line, column);
     this.valueExpr = valueExpr;
     this.pathExpr = pathExpr;
   }
-  nodeType() { return 'AppendFileStmt'; }
+  nodeType() {
+    return 'AppendFileStmt';
+  }
 }
 
 /** Flattened group of statements (numbered list item = label + body). */
@@ -772,7 +879,9 @@ export class SequenceStmt extends Stmt {
     super(line, column);
     this.statements = statements;
   }
-  nodeType() { return 'SequenceStmt'; }
+  nodeType() {
+    return 'SequenceStmt';
+  }
 }
 
 /** `call TARGET the Alias Phrase` */
@@ -782,27 +891,33 @@ export class AliasStmt extends Stmt {
     this.targetExpr = targetExpr;
     this.aliasWords = aliasWords;
   }
-  nodeType() { return 'AliasStmt'; }
+  nodeType() {
+    return 'AliasStmt';
+  }
 }
 
-/** `Keep SOURCE where CONDITION.` */
+/** `keep SOURCE where CONDITION.` */
 export class KeepStmt extends Stmt {
   constructor(sourceExpr, condition, line, column) {
     super(line, column);
     this.sourceExpr = sourceExpr;
     this.condition = condition;
   }
-  nodeType() { return 'KeepStmt'; }
+  nodeType() {
+    return 'KeepStmt';
+  }
 }
 
-/** `With TARGET then: ...` */
+/** `with TARGET then: ...` */
 export class WithStmt extends Stmt {
   constructor(targetExpr, body, line, column) {
     super(line, column);
     this.targetExpr = targetExpr;
     this.body = body;
   }
-  nodeType() { return 'WithStmt'; }
+  nodeType() {
+    return 'WithStmt';
+  }
 }
 
 /** Prefix `not` / `!` */
@@ -812,7 +927,9 @@ export class UnaryExpr extends Expr {
     this.op = op;
     this.operand = operand;
   }
-  nodeType() { return 'UnaryExpr'; }
+  nodeType() {
+    return 'UnaryExpr';
+  }
 }
 
 /** `xs[0]` / `xs at 0` / `item 0 of xs` */
@@ -822,7 +939,9 @@ export class IndexExpr extends Expr {
     this.objectExpr = objectExpr;
     this.indexExpr = indexExpr;
   }
-  nodeType() { return 'IndexExpr'; }
+  nodeType() {
+    return 'IndexExpr';
+  }
 }
 
 /** `Ada.age` — field only, never a method */
@@ -832,18 +951,24 @@ export class FieldAccessExpr extends Expr {
     this.objectExpr = objectExpr;
     this.field = field;
   }
-  nodeType() { return 'FieldAccessExpr'; }
+  nodeType() {
+    return 'FieldAccessExpr';
+  }
 }
 
 export class BreakStmt extends Stmt {
-  nodeType() { return 'BreakStmt'; }
+  nodeType() {
+    return 'BreakStmt';
+  }
 }
 
 export class ContinueStmt extends Stmt {
-  nodeType() { return 'ContinueStmt'; }
+  nodeType() {
+    return 'ContinueStmt';
+  }
 }
 
-/** `the Current Client.settle args` (unused: `.` is field access) */
+/** `the current client.settle args` (unused: `.` is field access) */
 export class MethodCallStmt extends Stmt {
   constructor(targetExpr, verbName, args, line, column) {
     super(line, column);
@@ -851,15 +976,19 @@ export class MethodCallStmt extends Stmt {
     this.verbName = verbName;
     this.args = args;
   }
-  nodeType() { return 'MethodCallStmt'; }
+  nodeType() {
+    return 'MethodCallStmt';
+  }
 }
 
 /** `end` */
 export class NopStmt extends Stmt {
-  nodeType() { return 'NopStmt'; }
+  nodeType() {
+    return 'NopStmt';
+  }
 }
 
-/** Anaphor or typed phrase: `it`, `the Active Admin`, `the number` */
+/** Anaphor or typed phrase: `it`, `the active admin`, `the number` */
 export class CorefExpr extends Expr {
   /**
    * @param {string} kind  'it'|'there'|'here'|'those'|'others'|'number'|'phrase'|'role'
@@ -870,26 +999,32 @@ export class CorefExpr extends Expr {
     this.kind = kind;
     this.words = words;
   }
-  nodeType() { return 'CorefExpr'; }
+  nodeType() {
+    return 'CorefExpr';
+  }
 }
 
-/** `name of the Active Admin` */
+/** `name of the active admin` */
 export class OfPropertyExpr extends Expr {
   constructor(property, objectExpr, line, column) {
     super(line, column);
     this.property = property;
     this.objectExpr = objectExpr;
   }
-  nodeType() { return 'OfPropertyExpr'; }
+  nodeType() {
+    return 'OfPropertyExpr';
+  }
 }
 
-/** `dictionary of type is "User" and status is "Active"` */
+/** `dictionary of type is "user" and status is "Active"` */
 export class DictLiteralExpr extends Expr {
   constructor(pairs, line, column) {
     super(line, column);
     this.pairs = pairs; // [{key: string, value: Expr}]
   }
-  nodeType() { return 'DictLiteralExpr'; }
+  nodeType() {
+    return 'DictLiteralExpr';
+  }
 }
 
 /** `keep SOURCE where CONDITION` as an expression */
@@ -899,5 +1034,33 @@ export class KeepExpr extends Expr {
     this.sourceExpr = sourceExpr;
     this.condition = condition;
   }
-  nodeType() { return 'KeepExpr'; }
+  nodeType() {
+    return 'KeepExpr';
+  }
+}
+
+/** `10 is divisible by 3` as a taught verb used infix */
+export class InfixVerbExpr extends Expr {
+  constructor(left, verbName, right, line, column) {
+    super(line, column);
+    this.left = left;
+    this.verbName = verbName;
+    this.right = right;
+  }
+  nodeType() {
+    return 'InfixVerbExpr';
+  }
+}
+
+/** `left then Verb args` / `left | Verb args` — point-free threading */
+export class ThenExpr extends Expr {
+  constructor(left, verbName, args, line, column) {
+    super(line, column);
+    this.left = left;
+    this.verbName = verbName;
+    this.args = args;
+  }
+  nodeType() {
+    return 'ThenExpr';
+  }
 }

@@ -1,12 +1,12 @@
 # Hello World - Simple Prose Example
 # Demonstrates basic variable declaration, assignment, and printing.
 
-A Text named greeting exists.
-greeting is "Hello, World!".
+a text named greeting exists.
+set greeting to "Hello, World!".
 
-Print greeting.
+print greeting.
 
-A Number named answer exists.
-answer is 42.
+a number named answer exists.
+set answer to 42.
 
-Print "The answer is " followed by answer.
+print "The answer is " followed by answer.

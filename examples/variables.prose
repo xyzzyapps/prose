@@ -2,30 +2,30 @@
 # Demonstrates all basic Prose data types.
 
 # Numbers
-A Number named age exists.
-age is 30.
-Print "Age is " followed by age.
+a number named age exists.
+set age to 30.
+print "set Age to " followed by age.
 
 # Text
-A Text named name exists.
-name is "Alice".
-Print "Name is " followed by name.
+a text named name exists.
+set name to "Alice".
+print "set Name to " followed by name.
 
 # Entity (object)
-A User named alice exists.
-alice's age is 25.
-alice's role is "Administrator".
-Print alice's role.
+a user named alice exists.
+set alice's age to 25.
+set alice's role to "Administrator".
+print alice's role.
 
 # List
-A List named staff exists.
+a list named staff exists.
 staff contains alice.
 
 # Dictionary
-A Dictionary named capitals exists.
-Inside capitals, "France" maps to "Paris".
-Inside capitals, "Japan" maps to "Tokyo".
+a dictionary named capitals exists.
+inside capitals, "France" maps to "Paris".
+inside capitals, "Japan" maps to "Tokyo".
 
-A Text named destination exists.
-destination is the value for "Japan" inside capitals.
-Print "The capital of Japan is " followed by destination.
+a text named destination exists.
+set destination to dict-get(capitals, "Japan").
+print "The capital of Japan is " followed by destination.

@@ -10,29 +10,29 @@ export const TokenType = {
   EOF: 'EOF',
 
   // Punctuation
-  PERIOD: 'PERIOD',       // .
-  COMMA: 'COMMA',         // ,
-  LPAREN: 'LPAREN',       // (
-  RPAREN: 'RPAREN',       // )
-  LBRACE: 'LBRACE',       // {
-  RBRACE: 'RBRACE',       // }
+  PERIOD: 'PERIOD', // .
+  COMMA: 'COMMA', // ,
+  LPAREN: 'LPAREN', // (
+  RPAREN: 'RPAREN', // )
+  LBRACE: 'LBRACE', // {
+  RBRACE: 'RBRACE', // }
   POSSESSIVE: 'POSSESSIVE', // 's
-  DOT: 'DOT',               // method call: Entity.verb
-  BULLET: 'BULLET',         // markdown list marker -, *, +
-  OPERATOR: 'OPERATOR',     // + - * / > < >= <= == != !
-  LBRACKET: 'LBRACKET',     // [
-  RBRACKET: 'RBRACKET',     // ]
+  DOT: 'DOT', // method call: Entity.verb
+  BULLET: 'BULLET', // markdown list marker -, *, +
+  OPERATOR: 'OPERATOR', // + - * / > < >= <= == != !
+  LBRACKET: 'LBRACKET', // [
+  RBRACKET: 'RBRACKET', // ]
 
   // Literals
-  NUMBER: 'NUMBER',       // 42, 3.14
-  TEXT: 'TEXT',           // "hello"
-  COMMAND: 'COMMAND',     // `echo hello`  (shell command)
-  HEREDOC: 'HEREDOC',     // multiline text block
+  NUMBER: 'NUMBER', // 42, 3.14
+  TEXT: 'TEXT', // "hello"
+  COMMAND: 'COMMAND', // `echo hello`  (shell command)
+  HEREDOC: 'HEREDOC', // multiline text block
   BRACEBLOCK: 'BRACEBLOCK', // raw text between { } (for DSLs)
   INTERPOLATED: 'INTERPOLATED', // "Hello, ${name}!" with embedded variables
 
   // Identifiers
-  WORD: 'WORD',           // identifiers, keywords, verbs
+  WORD: 'WORD', // identifiers, keywords, verbs
 };
 
 /**
@@ -43,7 +43,7 @@ export const TokenType = {
 export const ARTICLES = new Set(['a', 'an', 'the']);
 
 /**
- * True if `name` may be used as a variable identifier.
+ * true if `name` may be used as a variable identifier.
  * Must start with a lowercase letter (camelCase, snake_case, kebab-case)
  * or `_` (`_index`, `_`). Multi-word alias phrases are not checked here.
  */

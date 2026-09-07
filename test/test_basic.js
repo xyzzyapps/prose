@@ -14,7 +14,7 @@
  *  10. Anaphora
  *  11. Files and shell
  *
- * Run: node --test test/test_basic.js
+ * run: node --test test/test_basic.js
  */
 
 import { describe, it } from 'node:test';
@@ -22,7 +22,13 @@ import assert from 'node:assert/strict';
 import { Lexer } from '../src/lexer/Lexer.js';
 import { Parser } from '../src/parser/Parser.js';
 import { Interpreter } from '../src/interpreter/Interpreter.js';
-import { NumberValue, TextValue, EntityValue, ListValue, DictionaryValue } from '../src/core/Value.js';
+import {
+  NumberValue,
+  TextValue,
+  EntityValue,
+  ListValue,
+  DictionaryValue,
+} from '../src/core/Value.js';
 
 function runCode(source) {
   const lexer = new Lexer(source, '<test>');
@@ -41,24 +47,24 @@ function runCode(source) {
 describe('1. Values', () => {
   it('NumberValue', () => {
     const v = new NumberValue(42);
-    assert.equal(v.typeName(), 'Number');
+    assert.equal(v.typeName(), 'number');
     assert.equal(v.toString(), '42');
     assert.equal(v.isTruthy(), true);
   });
 
   it('TextValue', () => {
     const v = new TextValue('hello');
-    assert.equal(v.typeName(), 'Text');
+    assert.equal(v.typeName(), 'text');
     assert.equal(v.toString(), 'hello');
     assert.equal(v.isTruthy(), true);
     assert.equal(new TextValue('').isTruthy(), false);
   });
 
   it('EntityValue', () => {
-    const e = new EntityValue('User', 'Alice');
+    const e = new EntityValue('user', 'Alice');
     e.set('age', new NumberValue(25));
     assert.equal(e.get('age').toString(), '25');
-    assert.equal(e.blueprint, 'User');
+    assert.equal(e.blueprint, 'user');
   });
 
   it('ListValue', () => {
@@ -80,12 +86,12 @@ describe('1. Values', () => {
 
 describe('2. Lexer', () => {
   it('tokenizes a declaration', () => {
-    const tokens = new Lexer('A Number named x exists.', '<test>').tokenize();
+    const tokens = new Lexer('a number named x exists.', '<test>').tokenize();
     assert.ok(tokens.length > 5);
   });
 
   it('emits INDENT and DEDENT', () => {
-    const types = new Lexer('If x\n    Print "y".\n', '<test>').tokenize().map(t => t.type);
+    const types = new Lexer('if x\n    print "y".\n', '<test>').tokenize().map((t) => t.type);
     assert.ok(types.includes('INDENT'));
     assert.ok(types.includes('DEDENT'));
   });
@@ -96,19 +102,19 @@ describe('2. Lexer', () => {
 // ---------------------------------------------------------------------------
 
 describe('3. Names, assignment, print', () => {
-  it('declares and assigns a Number', () => {
-    const { interpreter } = runCode('A Number named x exists.\nx is 42.\n');
+  it('declares and assigns a number', () => {
+    const { interpreter } = runCode('a number named x exists.\nset x to 42.\n');
     const val = interpreter.env.lookup('x');
     assert.ok(val instanceof NumberValue);
     assert.equal(val.value, 42);
   });
 
   it('prints text', () => {
-    assert.equal(runCode('Print "Hello, World!".\n').output, 'Hello, World!');
+    assert.equal(runCode('print "Hello, World!".\n').output, 'Hello, World!');
   });
 
-  it('Increase mutates a Number', () => {
-    const { interpreter } = runCode('A Number named x exists.\nx is 10.\nIncrease x by 5.\n');
+  it('increase mutates a number', () => {
+    const { interpreter } = runCode('a number named x exists.\nset x to 10.\nincrease x by 5.\n');
     assert.equal(interpreter.env.lookup('x').value, 15);
   });
 });
@@ -118,12 +124,12 @@ describe('3. Names, assignment, print', () => {
 // ---------------------------------------------------------------------------
 
 describe('4. Numbers and operators', () => {
-  it('> in If', () => {
-    assert.equal(runCode('x is 10.\nIf x > 5\n    Print "yes".\n').output, 'yes');
+  it('> in if', () => {
+    assert.equal(runCode('set x to 10.\nif x > 5\n    print "yes".\n').output, 'yes');
   });
 
   it('+ adds numbers', () => {
-    assert.equal(runCode('Print 2 + 3.\n').output, '5');
+    assert.equal(runCode('print 2 + 3.\n').output, '5');
   });
 });
 
@@ -133,20 +139,21 @@ describe('4. Numbers and operators', () => {
 
 describe('5. Strings, quotes, heredoc, concat', () => {
   it('followed by concatenates', () => {
-    assert.equal(runCode('Print "Hello" followed by " World".\n').output, 'Hello World');
+    assert.equal(runCode('print "Hello" followed by " World".\n').output, 'Hello World');
   });
 
   it('+ concatenates text', () => {
-    assert.equal(runCode('Print "Hello" + " World".\n').output, 'Hello World');
+    assert.equal(runCode('print "Hello" + " World".\n').output, 'Hello World');
   });
 
   it('chevron heredoc', () => {
-    assert.match(runCode('msg <<End\n    hi\nEnd\nPrint msg.\n').output, /hi/);
+    assert.match(runCode('set msg to <<end\n    hi\nend\nprint msg.\n').output, /hi/);
   });
 
-  it('Uppercase, Length, Substr', () => {
+  it('uppercase, length, substr', () => {
     assert.equal(
-      runCode('Print (Uppercase "hi").\nPrint (Length "hello").\nPrint (Substr "abcdef" 1 3).\n').output,
+      runCode('print uppercase("hi").\nprint length("hello").\nprint substr("abcdef", 1, 3).\n')
+        .output,
       'HI\n5\nbcd'
     );
   });
@@ -157,9 +164,11 @@ describe('5. Strings, quotes, heredoc, concat', () => {
 // ---------------------------------------------------------------------------
 
 describe('6. Lists and dictionaries', () => {
-  it('Join Sort First', () => {
+  it('join sort first', () => {
     assert.equal(
-      runCode('A List named xs exists.\nxs contains "b", "a", and "c".\nPrint (Join (Sort xs) ",").\nPrint (First xs).\n').output,
+      runCode(
+        'a list named xs exists.\nxs contains "b", "a", and "c".\nprint join(sort(xs), ",").\nprint first(xs).\n'
+      ).output,
       'a,b,c\nb'
     );
   });
@@ -167,22 +176,26 @@ describe('6. Lists and dictionaries', () => {
   it('transformed-by with a kebab list name', () => {
     assert.equal(
       runCode(
-        'To Double a Number\n    Result is the Number * 2.\nA List named my-scores exists.\nmy-scores contains 1, 2, and 3.\nout is my-scores transformed-by Double.\nPrint out.\n'
+        'to double a number\n    return the number * 2.\na list named my-scores exists.\nmy-scores contains 1, 2, and 3.\nset out to map(my-scores, double).\nprint out.\n'
       ).output,
       '[2, 4, 6]'
     );
   });
 
-  it('Inside maps to / the value for', () => {
+  it('inside maps to / the value for', () => {
     assert.equal(
-      runCode('A Dictionary named d exists.\nInside d, "key" maps to "value".\nPrint the value for "key" inside d.\n').output,
+      runCode(
+        'a dictionary named d exists.\ninside d, "key" maps to "value".\nprint dict-get(d, "key").\n'
+      ).output,
       'value'
     );
   });
 
-  it('Haskey and Dictsize', () => {
+  it('haskey and dictsize', () => {
     assert.equal(
-      runCode('A Dictionary named d exists.\nInside d, "k" maps to "v".\nPrint (Haskey d "k").\nPrint (Dictsize d).\n').output,
+      runCode(
+        'a dictionary named d exists.\ninside d, "k" maps to "v".\nprint haskey(d, "k").\nprint dictsize(d).\n'
+      ).output,
       '1\n1'
     );
   });
@@ -193,60 +206,54 @@ describe('6. Lists and dictionaries', () => {
 // ---------------------------------------------------------------------------
 
 describe('7. Control flow', () => {
-  it('If / Otherwise', () => {
+  it('if / otherwise', () => {
     assert.equal(
-      runCode('A Number named x exists.\nx is 10.\nIf x is greater than 5\n    Print "yes".\nOtherwise\n    Print "no".\n').output,
+      runCode(
+        'a number named x exists.\nset x to 10.\nif x is greater than 5\n    print "yes".\notherwise\n    print "no".\n'
+      ).output,
       'yes'
     );
   });
 
-  it('While', () => {
+  it('while', () => {
     assert.equal(
-      runCode('A Number named c exists.\nc is 0.\nWhile c is less than 3\n    Print c.\n    Increase c by 1.\n').output,
+      runCode(
+        'a number named c exists.\nset c to 0.\nwhile c is less than 3\n    print c.\n    increase c by 1.\n'
+      ).output,
       '0\n1\n2'
     );
   });
 
-  it('Break in While', () => {
+  it('break in while', () => {
     assert.equal(
-      runCode('n is 0.\nWhile True\n    Increase n by 1.\n    If n == 2\n        Break.\nPrint n.\n').output,
+      runCode(
+        'set n to 0.\nwhile true\n    increase n by 1.\n    if n == 2\n        break.\nprint n.\n'
+      ).output,
       '2'
     );
   });
 
-  it('If / Otherwise on one line', () => {
+  it('if / otherwise on one line', () => {
     assert.equal(
-      runCode('x is 10.\nIf x > 5 Print "yes" Otherwise Print "no".\n').output,
+      runCode('set x to 10.\nif x > 5 print "yes" otherwise print "no".\n').output,
       'yes'
     );
-    assert.equal(
-      runCode('x is 1.\nIf x > 5 Print "yes" Otherwise Print "no".\n').output,
-      'no'
-    );
+    assert.equal(runCode('set x to 1.\nif x > 5 print "yes" otherwise print "no".\n').output, 'no');
   });
 
-  it('While on one line', () => {
-    assert.equal(
-      runCode('n is 0.\nWhile n < 3 Increase n by 1.\nPrint n.\n').output,
-      '3'
-    );
+  it('while on one line', () => {
+    assert.equal(runCode('set n to 0.\nwhile n < 3 increase n by 1.\nprint n.\n').output, '3');
   });
 
-  it('If / While without a colon, indented', () => {
-    assert.equal(
-      runCode('x is 10.\nIf x > 5\n    Print "yes"\n').output,
-      'yes'
-    );
-    assert.equal(
-      runCode('n is 0.\nWhile n < 2\n    Increase n by 1\nPrint n\n').output,
-      '2'
-    );
+  it('if / while without a colon, indented', () => {
+    assert.equal(runCode('set x to 10.\nif x > 5\n    print "yes"\n').output, 'yes');
+    assert.equal(runCode('set n to 0.\nwhile n < 2\n    increase n by 1\nprint n\n').output, '2');
   });
 
   it('numbered list is a goto label', () => {
     assert.equal(
       runCode(
-        'A Number named c exists.\nc is 0.\n1. Increase c by 1.\nIf c is less than 2\n    Jump to the label 1.\nPrint c.\n'
+        'a number named c exists.\nset c to 0.\n1. increase c by 1.\nif c is less than 2\n    jump to the label 1.\nprint c.\n'
       ).output,
       '2'
     );
@@ -258,25 +265,26 @@ describe('7. Control flow', () => {
 // ---------------------------------------------------------------------------
 
 describe('8. Verbs', () => {
-  it('To SayHello with no arguments', () => {
-    assert.equal(runCode('To SayHello\n    Print "Hello".\nSayHello.\n').output, 'Hello');
+  it('to sayHello with no arguments', () => {
+    assert.equal(runCode('to sayHello\n    print "Hello".\nsayHello.\n').output, 'Hello');
   });
 
-  it('To and For-Every on one line', () => {
+  it('to and for-every on one line', () => {
     assert.equal(
-      runCode('To Double a Number Result is the Number * 2.\nPrint (Double 21).\n').output,
+      runCode('to double a number return the number * 2.\nprint double(21).\n').output,
       '42'
     );
     assert.equal(
-      runCode('A List named xs exists.\nxs contains 1, and 2.\nFor-Every n in xs Print n.\n').output,
+      runCode('a list named xs exists.\nxs contains 1, and 2.\nfor-every n in xs print n.\n')
+        .output,
       '1\n2'
     );
   });
 
-  it('To Settle a Client uses the Client', () => {
+  it('to settle a client uses the client', () => {
     assert.equal(
       runCode(
-        'Set u1 to Dictionary of type is "User" and status is "Active" and role is "Admin" and name is "Alice" and balanceDue is 10.\nCall u1 the Current Client.\nTo Settle a Client\n    Set the Client\'s balanceDue to 0.\n    Print "Settled " followed by the Client\'s name.\nSettle the Current Client.\nPrint balanceDue of u1.\n'
+        'set u1 to dictionary of type is "user" and status is "active" and role is "admin" and name is "Alice" and balanceDue is 10.\ncall u1 the current client.\nto settle a client\n    set the client\'s balanceDue to 0.\n    print "Settled " followed by the client\'s name.\nsettle the current client.\nprint balanceDue of u1.\n'
       ).output,
       'Settled Alice\n0'
     );
@@ -289,7 +297,7 @@ describe('8. Verbs', () => {
 
 describe('9. Fields and entities', () => {
   it("possessive field Ada's age", () => {
-    const { interpreter } = runCode('A User named alice exists.\nalice\'s age is 25.\n');
+    const { interpreter } = runCode("a user named alice exists.\nset alice's age to 25.\n");
     const alice = interpreter.env.lookup('alice');
     assert.ok(alice instanceof EntityValue);
     assert.equal(alice.get('age').value, 25);
@@ -297,17 +305,142 @@ describe('9. Fields and entities', () => {
 
   it('dot field Ada.age', () => {
     assert.equal(
-      runCode('A User named ada exists.\nada\'s age is 36.\nPrint ada.age.\n').output,
+      runCode("a user named ada exists.\nset ada's age to 36.\nprint ada.age.\n").output,
       '36'
     );
   });
 
-  it('the Active Admin from the entity graph', () => {
+  it('the active admin from the entity graph', () => {
     assert.equal(
       runCode(
-        'Set u1 to Dictionary of type is "User" and status is "Active" and role is "Admin" and name is "Alice" and balance is 10\nPrint name of the Active Admin\nCall the Active Admin the Current Client\nSet the Current Client\'s balance to 250\nPrint balance of u1\n'
+        'set u1 to dictionary of type is "user" and status is "active" and role is "admin" and name is "Alice" and balance is 10\nprint name of the active admin\ncall the active admin the current client\nset the current client\'s balance to 250\nprint balance of u1\n'
       ).output,
       'Alice\n250'
+    );
+  });
+
+  it('the name of is the readable form of name of', () => {
+    assert.equal(
+      runCode(
+        'set u1 to dictionary of type is "user" and status is "active" and role is "admin" and name is "Alice"\nprint the name of the active admin\n'
+      ).output,
+      'Alice'
+    );
+  });
+
+  it('the third admin from a list of dictionaries', () => {
+    assert.equal(
+      runCode(
+        'a list named admins exists.\n' +
+          'admins contains dictionary of type is "user" and role is "admin" and name is "Ada".\n' +
+          'admins contains dictionary of type is "user" and role is "admin" and name is "Bob".\n' +
+          'admins contains dictionary of type is "user" and role is "admin" and name is "Cara".\n' +
+          'print the name of the first admin.\n' +
+          'print the name of the third admin.\n' +
+          'print the name of the last admin.\n'
+      ).output,
+      'Ada\nCara\nCara'
+    );
+  });
+
+  it('the first splitted value after split', () => {
+    assert.equal(
+      runCode('split("a/b", "/").\nprint the first splitted value and the second splitted value.\n')
+        .output,
+      'a b'
+    );
+  });
+
+  it('the split is the noun form of the last split result', () => {
+    assert.equal(
+      runCode('split("a/b", "/").\nprint the first split.\nprint the second split.\n').output,
+      'a\nb'
+    );
+  });
+
+  it('the doubled value after a taught verb', () => {
+    assert.equal(
+      runCode(
+        'to double a number\n    return the number * 2.\ndouble 21.\nprint the doubled value.\n'
+      ).output,
+      '42'
+    );
+  });
+
+  it('a bare verb uses the last value', () => {
+    assert.equal(runCode('set x to "hello".\nuppercase().\nprint it.\n').output, 'HELLO');
+  });
+
+  it('then threads a verb without naming the value', () => {
+    assert.equal(
+      runCode('split("a/b", "/") then uppercase() then join("-").\nprint it.\n').output,
+      'A-B'
+    );
+  });
+
+  it('the first with no noun is the first of those', () => {
+    assert.equal(runCode('split("a/b", "/").\nprint the first and the second.\n').output, 'a b');
+  });
+
+  it('a point-free taught verb composes then', () => {
+    assert.equal(
+      runCode('to shout a text\n    return uppercase(trim(the text)).\nprint shout("  hi  ").\n')
+        .output,
+      'HI'
+    );
+  });
+
+  it('pipe | is the same as then', () => {
+    assert.equal(runCode('"hello" | uppercase() | reverse().\nprint it.\n').output, 'OLLEH');
+  });
+
+  it('is divisible by', () => {
+    assert.equal(
+      runCode('if 10 is divisible by 5\n    print "yes".\notherwise\n    print "no".\n').output,
+      'yes'
+    );
+    assert.equal(
+      runCode('if 10 is divisible by 3\n    print "yes".\notherwise\n    print "no".\n').output,
+      'no'
+    );
+  });
+
+  it('a multi-word verb is-divisible-by', () => {
+    assert.equal(
+      runCode(
+        'to is-divisible-by a number using a number\n' +
+          '    return the number modulo the using number is equal to 0.\n' +
+          'print is-divisible-by(9, 3).\n' +
+          'print is-divisible-by(10, 3).\n'
+      ).output,
+      '1\n0'
+    );
+  });
+
+  it('a taught verb used infix', () => {
+    assert.equal(
+      runCode(
+        'to is-ready-for a number using a number\n' +
+          '    return the number is equal to the using number.\n' +
+          'if 3 is ready for 3\n    print "yes".\notherwise\n    print "no".\n'
+      ).output,
+      'yes'
+    );
+  });
+
+  it('print with no argument prints it', () => {
+    assert.equal(runCode('uppercase("hello").\nprint.\n').output, 'HELLO');
+  });
+
+  it('the third admin from the entity graph when there is no admins list', () => {
+    assert.equal(
+      runCode(
+        'set a1 to dictionary of role is "admin" and name is "Ada".\n' +
+          'set a2 to dictionary of role is "admin" and name is "Bob".\n' +
+          'set a3 to dictionary of role is "admin" and name is "Cara".\n' +
+          'print the name of the third admin.\n'
+      ).output,
+      'Cara'
     );
   });
 });
@@ -318,26 +451,26 @@ describe('9. Fields and entities', () => {
 
 describe('10. Anaphora', () => {
   it('it and the number', () => {
-    assert.equal(runCode('x is 42\nPrint it\nPrint the number\n').output, '42\n42');
+    assert.equal(runCode('set x to 42\nprint it\nprint the number\n').output, '42\n42');
   });
 
-  it('Keep those and others', () => {
+  it('keep those and others', () => {
     assert.equal(
       runCode(
-        'A List named ns exists.\nns contains 1, 2, and 3.\nKeep ns filtered-by _ > 1.\nPrint those.\nPrint others.\n'
+        'a list named ns exists.\nns contains 1, 2, and 3.\nkeep ns where _ > 1.\nprint those.\nprint others.\n'
       ).output,
       '[2, 3]\n[1]'
     );
   });
 
-  it('here is the current folder', () => {
-    assert.ok(runCode('Print here.\n').output.length > 0);
+  it('set here to the current folder', () => {
+    assert.ok(runCode('print here.\n').output.length > 0);
   });
 
-  it("it's field and there after Write", () => {
+  it("it's field and there after write", () => {
     assert.equal(
       runCode(
-        'Set u1 to Dictionary of type is "User" and name is "Bob"\nPrint it\'s name\nWrite "z" to the file "_a_there.txt"\nPrint (Cat there)\nDelete the file there\n'
+        'set u1 to dictionary of type is "user" and name is "Bob"\nprint it\'s name\nwrite "z" to the file "_a_there.txt"\nprint cat(there)\ndelete the file there\n'
       ).output,
       'Bob\nz'
     );
@@ -349,17 +482,17 @@ describe('10. Anaphora', () => {
 // ---------------------------------------------------------------------------
 
 describe('11. Files and shell', () => {
-  it('Write, Fileexists, Cat, Delete', () => {
+  it('write, fileexists, cat, delete', () => {
     assert.equal(
       runCode(
-        'Write "xyz" to the file "_t_esh.txt".\nPrint (Fileexists "_t_esh.txt").\nPrint (Cat "_t_esh.txt").\nDelete the file "_t_esh.txt".\n'
+        'write "xyz" to the file "_t_esh.txt".\nprint fileexists("_t_esh.txt").\nprint cat("_t_esh.txt").\ndelete the file "_t_esh.txt".\n'
       ).output,
       '1\nxyz'
     );
   });
 
-  it('backtick command in Print', () => {
-    assert.match(runCode('Print `echo esh-shell`.\n').output, /esh-shell/);
+  it('backtick command in print', () => {
+    assert.match(runCode('print `echo esh-shell`.\n').output, /esh-shell/);
   });
 
   it('bare backtick command', () => {

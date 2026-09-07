@@ -1,392 +1,375 @@
 # Prose Tutorial
 
-Prose programs are English sentences. Most statements end with a period. A newline is enough too (handy for markdown lists). Comments start with `#`. Blocks after a colon are indented.
+Prose programs are English sentences. Statements end with a period or a newline. Comments start with `#`; GFM blockquotes, fenced code blocks, and tables are also ignored as comments. Blocks are indented. Do not write `:`.
 
 Start the shell with `node src/index.js`. Run a file with `node src/index.js examples/hello.prose`. Type `.exit` to quit. Periods are optional.
 
-Keywords and verbs begin with a capital letter (`Print`, `If`, `To Double`, `Uppercase`). Articles and prepositions do not (`a`, `the`, `of`, `to`). Variables stay small: `score`, `myScore`, `my_score`, `my-score`.
+Everything in code is lowercase and case-sensitive: keywords (`print`, `if`, `set`, `return`, `true`, `false`, `not`), types (`number`, `text`, `list`, `dictionary`, `person`), and verb names. Variables start lowercase and may be camelCase, snake_case, or kebab-case (`score`, `myScore`, `my_score`, `my-score`). A capitalized keyword such as `Print` is a syntax error.
+
+Decorative GFM markdown around single-line words or phrases is ignored by the parser: `**print** "Hello".`, `*if* x > 5`, `[print](url)`, `<span style="color: red">print</span>`. Inline HTML tags (`span`, `b`, `i`, `em`, `strong`, `mark`, `a`) and emphasis/strong/strikethrough markers are skipped. Markup inside strings, backticks, heredocs, and `{...}` blocks stays literal; styling has no runtime effect.
 
 `x-y` is one name. `x - y` subtracts. Always space around `-` `+` `*` `/` when they are operators.
 
-Use parentheses for order: `Print (2 + 3) * 4.` — there is no hidden precedence.
+Use parentheses for grouping. `print (2 + 3) * 4.` There is no hidden precedence.
 
-`True` and `False` are `1` and `0`. `Not` / `!` negate. `.` is a field (`ada.age`), never a method.
+`true` and `false` are `1` and `0`. `not` / `!` negate. `.` is a field (`ada.age`), never a method.
 
 ---
 
-## 1. Quotes
+## 1. Quotes and commands
 
-| Syntax | Meaning |
-|--------|---------|
-| `"Hello"` | String (Text) |
-| `` `echo hello` `` | OS command |
+| Syntax             | Meaning       |
+| ------------------ | ------------- |
+| `"Hello"`          | String (text) |
+| `` `echo hello` `` | OS command    |
 
-```
-Print "Hello".
+```prose
+print "Hello".
 `echo hello`.
-listing is `dir`.
+set listing to `dir`.
 ```
 
-Interpolation only works in strings: `"Hello, ${name}"`.
+Interpolation works only in strings: `"Hello, ${name}"`.
 
 ---
 
-## 2. Variables and types
+## 2. Variables, types, and assignment
 
-Assigning creates the variable. Types: Number, Text, List, Dictionary, and named entities (User, Account, …).
+Assign with `set ... to ...`. `is` and `==` are equality, never assignment. `=` is not assignment.
 
+```prose
+set x to 42.
+set name to "Alice".
+number named age exists.
+set age to 30.
 ```
-x is 42.
-name is "Alice".
-A Number named age exists.
-age is 30.
-A Text named warning exists as follows until EndMsg:
+
+`a` and `an` are optional decoration in declarations. `person named ada exists.` and `a person named ada exists.` are equivalent.
+
+```prose
+a text named warning exists as follows until EndMsg
     All actions monitored.
 EndMsg
 ```
 
-`named` is optional: `A Number age exists.`
-
 Print:
 
-```
-Print name.
-Print "Hello, ${name}! You are ${age}".
-Print "Hello" + " world".
+```prose
+print name.
+print "Hello, ${name}! You are ${age}".
+print "Hello" + " world".
 ```
 
-Change numbers:
+Mutate numbers:
 
+```prose
+increase age by 1.
+lower age by 5.
+set age to 21.
 ```
-Increase age by 1.
-Lower age by 5.
-Set age to 21.
+
+`set` handles properties and indexes too:
+
+```prose
+set ada's age to 36.
+set xs[0] to "z".
 ```
 
 ---
 
 ## 3. Arithmetic and comparisons
 
-```
-x is 5 plus 3.
-x is 5 + 3.
-x is 10 - 4.
-x is 3 * 7.
-x is 20 / 4.
-Print "Hi" + " there".
-If score >= 80
-    Print "A".
-If score >= 80 Print "A".
+```prose
+set x to 5 plus 3.
+set x to 10 minus 4.
+set x to 3 times 7.
+set x to 20 divided by 4.
+print 2 + 3 * 4.
+print (2 + 3) * 4.
 ```
 
-Comparisons: `is greater than`, `is less than`, `is equal to`, `is not equal to`, `is greater than or equal to`, `is less than or equal to`. Combine with `and` / `or`.
+Comparisons use the built-in hyphenated verbs `is-greater-than`, `is-less-than`, `is-equal-to`, `is-not-equal-to`, `is-greater-than-or-equal-to`, `is-less-than-or-equal-to`, and `is-divisible-by`. Their spaced phrases are `is greater than`, `is less than`, `is equal to`, `is not equal to`, `is greater than or equal to`, `is less than or equal to`, and `is divisible by`. Combine with `and` / `or`.
 
+```prose
+if score is greater than or equal to 80
+    print "Grade: A".
+otherwise if score is greater than or equal to 70
+    print "Grade: B".
+otherwise
+    print "Grade: F".
 ```
-If score is greater than or equal to 80
-    Print "Grade: A".
-Otherwise If score is greater than or equal to 70
-    Print "Grade: B".
-Otherwise
-    Print "Grade: F".
 
-If age is greater than 18 and score is greater than 60
-    Print "Passed".
+`if score is 85` and `if score == 85` are equality too.
+
+---
+
+## 4. Hyphenated verbs and spaced phrases
+
+A multi-word verb name is written with hyphens. In call and comparison positions the parser also accepts the same name written with spaces. The parse-time signature pre-pass makes this work for forward references and built-ins; the longest matching phrase wins.
+
+```prose
+to is-a-multiple-of a number using a number
+    return the number modulo the using number is equal to 0.
+
+if 15 is a multiple of 5
+    print "yes".
+```
+
+Any other hyphenated verb gets a spaced command-call form and a spaced function-call form:
+
+```prose
+to transfer-money a number from a number to a number
+    return the number plus the from number plus the to number.
+
+transfer money 5 from 10 to 20.
+print transfer money(5, 10, 20).
+print transfer-money(5, 10, 20).
+```
+
+Built-in hyphenated names expand the same way:
+
+```prose
+set data to parse json("{\"a\": 1}").
+print dict get(data, "a").
+print list files(".").
+```
+
+Only declared verb names expand. Variables, properties, entities, and types such as `my-score` and `risk-registry` stay single words.
+
+---
+
+## 5. Loops
+
+```prose
+while counter is less than 5
+    increase counter by 1.
+
+for every number from 1 to 10
+    print _index.
+
+for every user in staff
+    print user's name.
+```
+
+`break` and `continue` work inside loops.
+
+---
+
+## 6. Entities, references, and queries
+
+```prose
+person named alice exists.
+set alice's age to 25.
+set alice's role to "Administrator".
+print alice's role.
+```
+
+`the` introduces a reference phrase:
+
+```prose
+print the name of the active admin.
+print the name of the third admin.
+print the first splitted value.
+print the number.
+```
+
+`call u1 the current client.` adds an alias and binds it as a variable. `the active admin` finds the most recent entity matching those fields. Ordinals (`first`, `second`, `third`, `last`) select among matches or index a named list.
+
+Query:
+
+```prose
+find every user in staff whose role is "Administrator".
+print query_result_user.
 ```
 
 ---
 
-## 4. Loops
+## 7. Lists, dictionaries, and collections
 
-```
-While counter is less than 5
-    Increase counter by 1.
-
-For Every Number from 1 to 10
-    Print _index.
-
-For Every user in staff
-    Print user's name.
-```
-
----
-
-## 5. Entities
-
-```
-A User named alice exists.
-alice's age is 25.
-alice's role is "Administrator".
-Print alice's role.
-```
-
-Declarative query:
-
-```
-Find every User in staff whose role is "Administrator".
-```
-
----
-
-## 6. Lists
-
-```
-A List named scores exists.
+```prose
+list named scores exists.
 scores contains 10, 20, and 30.
-
-To Double a Number
-    Result is the Number times 2.
-
-doubled is scores transformed-by Double.
-big is scores filtered-by _ > 15.
-Print the sum of scores.
+print scores.
 ```
 
-Keep splits a list into `those` (kept) and `others` (dropped):
+Transform, filter, and sum with explicit calls. `double` is a function value from the same namespace as variables:
 
-```
-Keep scores filtered-by _ > 15.
-Print those.
-Print others.
-```
+```prose
+to double a number
+    return the number times 2.
 
-Built-in verbs (side-notes in parentheses): `push`, `pop`, `shift`, `unshift`, `sort`, `first`, `last`, `unique`, `slice`, `splice`, `join`, `length`.
-
-```
-Print (Push scores 40).
-Print (Sort scores).
-Print (Join scores ",").
+set doubled to map(scores, double).
+set big to filter(scores, _ > 15).
+set total to sum(scores).
 ```
 
----
+`keep` splits a list into `those` and `others`:
 
-## 7. Dictionaries
-
-```
-A Dictionary named capitals exists.
-Inside capitals, "France" maps to "Paris".
-Print the value for "Japan" inside capitals.
+```prose
+keep scores where _ > 15.
+print those.
+print others.
 ```
 
-Or a literal:
+Built-in verbs use function-call syntax:
 
-```
-Set u1 to Dictionary of type is "User" and name is "Alice" and balance is 10.
-Print name of u1.
-```
-
-Verbs: `keys`, `values`, `haskey`, `deletekey`, `dictsize`, `merge`.
-
----
-
-## 8. Strings
-
-Double quotes only.
-
-```
-shout is (Uppercase "hello").
-quiet is (Lowercase "HELLO").
-part is (Substr "abcdef" 1 3).
-fixed is (Replace "a-b-c" "-" "/").
-```
-
-Also: `length`, `split`, `join`, `index`, `rindex`, `chop`, `chomp`, `trim`, `reverse`, `repeat`, `sprintf`, `chr`, `ord`, `startswith`, `endswith`, `contains`.
-
----
-
-## 9. Files and folders
-
-Paths are strings. Commands stay in backticks.
-
-```
-Write "Hello" to the file "notes.txt".
-Read the file "notes.txt" into content.
-Append " more" to the file "notes.txt".
-Copy the file "notes.txt" to "copy.txt".
-Rename the file "copy.txt" to "renamed.txt".
-Touch the file "stamp.txt".
-Make the directory "tmp".
-Change directory to "tmp".
-Delete the file "notes.txt".
-files is the list of files in ".".
-```
-
-Tests: `fileexists`, `isfile`, `isdir`, `isreadable`, `iswritable`, `isexecutable`, `filesize`, `isemptyfile`. Also `cat`, `glob`, `which`, `pwd`, `chdir`, `chmod`, `basename`, `dirname`.
-
-`there` is the last file or folder mentioned. `here` is the current folder.
-
-```
-Write "z" to the file "notes.txt".
-Print (Cat there).
-```
-
-`With` sets `there` for a block:
-
-```
-With "notes.txt" then
-    Read the file there into content.
+```prose
+print uppercase("hi").
+print length("hello").
+print substr("abcdef", 1, 3).
+print join(sort(xs), ",").
+print first(xs).
 ```
 
 ---
 
-## 10. Shell commands
+## 8. Dictionaries
 
-Backticks. Never double quotes.
-
-```
-`echo hello`.
-Execute the shell command `dir`.
-Run the command `echo hello`.
-Run the shell command `echo hello` and pipe to `findstr hello`.
-
-listing is `dir`.
-listing is the output of the shell command `dir`.
+```prose
+dictionary named capitals exists.
+inside capitals, "France" maps to "Paris".
+inside capitals, "Japan" maps to "Tokyo".
+print dict-get(capitals, "France").
+print haskey(capitals, "France").
+print dictsize(capitals).
 ```
 
-Environment and HTTP:
+Dictionary literals keep their form:
 
-```
-home is the environment variable "HOME".
-page is the fetched content of the url "https://example.com".
+```prose
+set d to dictionary of type is "user" and name is "Ada".
+print dict-get(d, "name").
 ```
 
 ---
 
-## 11. Verbs
+## 9. Verbs and role labels
 
-```
-To Double a Number
-    Result is the Number times 2.
+A verb definition declares a positional first slot and role-labeled later slots. The fixed role words are `using`, `with`, `into`, `from`, `by`, `as`, `to`, `at`, `on`. `and` is not a role.
 
-To Greet a Person
-    Print "Hello, " followed by the Person's name.
+```prose
+to greet a person
+    print "Hello, " followed by the person's name.
 
-A Person named ada exists.
-ada's name is "Ada".
-Greet ada.
-Print (double 21).
+person named ada exists.
+set ada's name to "Ada".
+greet ada.
 ```
 
-**Typed verbs.** The word after `a`/`an` is a type. Inside the body, `the Client` is that entity.
+With a role:
 
+```prose
+to charge a client using a number
+    print the client's name.
+    print the using number.
+
+charge the current client using 50.
 ```
-To Settle a Client
-    Set the Client's balanceDue to 0.
-    Print "Settled " followed by the Client's name.
 
-Settle the Current Client.
+Roles may appear in any order after the first argument:
+
+```prose
+to transfer a number from a number to a number
+    print the from number.
+    print the to number.
+
+transfer 50 from 1 to 2.
+transfer 50 to 2 from 1.
 ```
 
-Roles: `To Charge a Client using an Amount`. Inside: `the Amount`, `the using number`. At the call, `using` / `with` / `into` / `from` / `by` / `as` / `to` / `and` may be written or left out.
+Function-call style is positional:
 
-`Charge the Current Client using 50.`
+```prose
+transfer(50, 1, 2).
+```
 
-Parentheses are side-notes: they run a verb or expression and use the result.
+Body references: `the number` / `the client` by type, `the using number` / `the from number` by role. Role words are reserved; they cannot be variable names. Every slot after the first must have a distinct role label.
 
 ---
 
-## 12. Anaphora (pointing words)
+## 10. Anaphora and interpolation
 
-| Word | Means |
-|------|--------|
-| `it` | Last scalar, or the current keep/loop item |
-| `it's FIELD` | That field of `it` |
-| `there` | Last file or folder, or `With` target |
-| `here` | Current folder |
-| `those` | Last list, or what `keep` kept |
-| `others` | What `keep` dropped |
-| `the number` | Last number |
-| `the User` | Last entity of that type |
+`it` is the last value; `those` and `others` are the last `keep` lists; `there` is the last file or folder; `here` is the working directory.
 
-```
-x is 42.
-Print it.
-Print the number.
-Print here.
-```
-
----
-
-## 13. Entity graph
-
-A dictionary assigned to a name is an entity. `the Active Admin` finds the most recent dictionary whose fields include those words (`status` is Active, `role` is Admin, or `type` is Admin). Two equally recent matches are a coreference error.
-
-```
-Set u1 to Dictionary of type is "User" and status is "Active" and role is "Admin" and name is "Alice" and balance is 10.
-Print name of the Active Admin.
-Call the Active Admin the Current Client.
-Set the Current Client's balance to 250.
-Print balance of u1.
-```
-
-`Call it the Current Client.` names the same entity.
-
----
-
-## 14. Control: labels, lists, include, dynamic code
-
-```
-Label "Retry".
-Jump to the label "Retry".
-```
-
-Numbered markdown items are labels. Periods optional on list lines:
-
-```
-1. Print "one"
-2. Print "two"
-Jump to the label 1.
-```
-
-Bullets `-`, `*`, `+` work the same way (no auto label).
-
-```
-Include "helpers.prose".
-
-snippet is "Print 1.".
-Execute the text inside snippet.
-```
-
-JSON:
-
-```
-data is the parsed JSON of "{\"name\": \"Ada\"}".
-Print the value for "name" inside data.
-```
-
-Errors:
-
-```
-Try
-    Execute the shell command `no-such-command`.
-Catch the error into err
-    Print "Caught: ${err}".
+```prose
+set x to "hello".
+print it.
+print "x=${x}".
 ```
 
 ---
 
-## 15. Whenever, timing, DSL
+## 11. Errors and dynamic code
 
+`try`/`catch` works as an indented block or on one line. On one line, `and catch` is accepted and the `and` is optional. Failed shell commands raise errors so `catch` can bind them.
+
+```prose
+try execute the shell command `no-such-command` and catch the error into err print "Caught: ${err}".
 ```
-Whenever primary's balance changes
-    Print "Balance changed".
 
-Whenever x changes
-    Print "x is now ${x}".
+```prose
+try
+    execute the shell command `no-such-command`.
+catch the error into err
+    print "Caught: ${err}".
+```
 
-After 5 seconds
-    Print "Done".
+```prose
+set snippet to "print 1.".
+execute the text inside snippet.
+```
 
-Every 2 seconds
-    Print "Tick".
+---
+
+## 12. Files, shell, environment, fetch, JSON
+
+```prose
+write "hello" to the file "note.txt".
+read the file "note.txt" into content.
+print content.
+append "more" to the file "note.txt".
+delete the file "note.txt".
+```
+
+```prose
+run the shell command `echo hello` and pipe to `findstr hello`.
+set listing to `echo captured`.
+print listing.
+```
+
+```prose
+print env("USERPROFILE").
+set page to fetch("https://example.com").
+set data to parse-json("{\"a\": 1}").
+print list-files(".").
+```
+
+---
+
+## 13. `whenever`, timing, and DSL blocks
+
+```prose
+whenever primary's balance changes
+    if primary's balance is less than 0
+        print "overdraft".
+
+whenever x changes
+    print "x is now ${x}".
+
+after 5 seconds
+    print "Done".
+
+every 2 seconds
+    print "Tick".
 ```
 
 Raw text for another verb:
 
-```
-To ProcessRules a Text
-    Print the Text.
+```prose
+to processRules a text
+    print the text.
 
-Using ProcessRules parse {
+using processRules parse {
     build: main.o
         gcc -o build main.o
 }
@@ -394,43 +377,61 @@ Using ProcessRules parse {
 
 ---
 
-## 16. Interactive shell
+## 14. Interactive shell
 
-| Command | What it does |
-|---------|----------------|
-| `.help` | Help |
-| `.exit` / `.quit` | Leave |
-| `.run <file>` | Run a file in a fresh environment |
-| `.load <file>` | Run a file in the current environment |
-| `.vars` | Variables |
-| `.verbs` | Verbs |
-| `.reset` | Clear the session |
-| `.clear` | Clear the screen |
-| `.pwd` | Working directory |
+| Command           | What it does                          |
+| ----------------- | ------------------------------------- |
+| `.help`           | Help                                  |
+| `.exit` / `.quit` | Leave                                 |
+| `.run <file>`     | Run a file in a fresh environment     |
+| `.load <file>`    | Run a file in the current environment |
+| `.vars`           | Variables                             |
+| `.verbs`          | Verbs                                 |
+| `.reset`          | Clear the session                     |
+| `.clear`          | Clear the screen                      |
+| `.pwd`            | Working directory                     |
 
-The REPL is one statement per line. Same-line blocks work: `If x > 5 Print "yes" Otherwise Print "no"`. Tab completes keywords. Up/down is history.
+The REPL is one statement per line. Same-line blocks work (`if x > 5 print "yes" otherwise print "no"`). Tab completes lowercase keywords. Up/down is history.
 
 ---
 
 ## Quick reference
 
-| You want | Write |
-|----------|--------|
-| String | `"Hello"` |
-| Command | `` `echo hello` `` |
-| Variable | `name is "Ada".` |
-| Print | `Print name.` |
-| Interpolate | `"${name}"` |
-| Math | `x is 5 plus 3.` |
-| If / else | `If x is greater than 5` … `Otherwise` |
-| While | `While x is less than 5` |
-| Count | `For Every Number from 1 to 10` |
-| Verb | `To Greet a Person` … `the Person` in the body … `Greet ada.` |
-| List | `scores contains 1, 2, and 3.` |
-| Keep | `Keep scores filtered-by _ > 1.` |
-| File | `Write "hi" to the file "f.txt".` |
-| Capture command | `` out is `dir`. `` |
-| Last value | `Print it.` |
-| Last file | `Print there.` |
-| Entity by fields | `Print name of the Active Admin.` |
-| Include | `Include "lib.prose".` |
+| You want           | Write                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| String             | `"Hello"`                                                                                                |
+| Command            | `` `echo hello` ``                                                                                       |
+| Assignment         | `set name to "Ada".`                                                                                     |
+| Return             | `return value.`                                                                                          |
+| Print              | `print name.`                                                                                            |
+| Interpolate        | `"${name}"`                                                                                              |
+| Math               | `set x to 5 plus 3.`                                                                                     |
+| `if` / `otherwise` | `if x is greater than 5` … `otherwise`                                                                   |
+| `while`            | `while x is less than 5`                                                                                 |
+| Count              | `for every number from 1 to 10`                                                                          |
+| Verb               | `to greet a person` … `the person` in the body … `greet ada.`                                            |
+| Long verb          | `to is-divisible-by a number using a number` … `is-divisible-by(9, 3).`                                  |
+| Spaced comparator  | `if n is divisible by 3`                                                                                 |
+| Custom comparator  | `to is-a-multiple-of a number using a number` … `if n is a multiple of 3`                                |
+| Spaced verb call   | `to transfer-money a number from a number to a number` … `transfer money 5 from 1 to 2.`                 |
+| Spaced builtin     | `parse json(text)`, `dict get(d, "key")`, `list files(".")`                                              |
+| List               | `scores contains 1, 2, and 3.`                                                                           |
+| Map                | `map(scores, double)`                                                                                    |
+| Filter             | `filter(scores, _ > 15)`                                                                                 |
+| Sum                | `sum(scores)`                                                                                            |
+| `keep`             | `keep scores where _ > 1.`                                                                               |
+| File               | `write "hi" to the file "f.txt".`                                                                        |
+| Capture command    | ``set out to `dir`.``                                                                                    |
+| Last value         | `print it.`                                                                                              |
+| Last file          | `print there.`                                                                                           |
+| Entity by fields   | `print the name of the active admin.`                                                                    |
+| Nth in a list      | `print the name of the third admin.`                                                                     |
+| Last verb result   | `print the first splitted value.`                                                                        |
+| Thread verbs       | `split("a/b", "/") then uppercase().`                                                                    |
+| Include            | `include "lib.prose".`                                                                                   |
+| Dictionary value   | `dict-get(d, "key")`                                                                                     |
+| Environment        | `env("HOME")`                                                                                            |
+| Fetch              | `fetch("https://example.com")`                                                                           |
+| JSON               | `parse-json(text)`                                                                                       |
+| File list          | `list-files(".")`                                                                                        |
+| One-line try       | `try execute the shell command \`no-such-command\` and catch the error into err print "Caught: ${err}".` |

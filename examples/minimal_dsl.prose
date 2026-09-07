@@ -1,16 +1,16 @@
 # Minimal test for DSL + Shell
 
-To TestVerb a Text
-    Print "Verb called with: " followed by "${text}".
+to testVerb a text
+    print "Verb called with: " followed by "${text}".
 
-Using TestVerb parse {
+using testVerb parse {
     hello world
     from dsl
 }
 
-Execute the shell command `echo SH_TEST`.
+execute the shell command `echo SH_TEST`.
 
-A Text named x exists.
-x is `echo captured`.
+a text named x exists.
+set x to `echo captured`.
 
-Print "X = " followed by x.
+print "set X to " followed by x.

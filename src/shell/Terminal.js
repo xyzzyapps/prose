@@ -11,16 +11,14 @@ import ora from 'ora';
 import figlet from 'figlet';
 import gradient from 'gradient-string';
 import * as readline from 'node:readline';
-import * as path from 'node:path';
 import * as os from 'node:os';
+import { VERSION } from '../version.js';
 
 // ---------------------------------------------------------------------------
 // Banner
 // ---------------------------------------------------------------------------
 
 export function showBanner() {
-  const termWidth = process.stdout.columns || 80;
-
   // Render figlet title
   const figletText = figlet.textSync('  prose', {
     font: 'Standard',
@@ -32,7 +30,7 @@ export function showBanner() {
   const subtitle = gradient(['#a8e6cf', '#dcedc1', '#ffd3b6', '#ffaaa5', '#ff8b94']);
 
   const box = boxen(
-    `${title}\n${chalk.dim('Prose  v2.0')}\n${subtitle('Code that reads like English.')}\n\n${chalk.dim('• Type Prose statements directly  •  one line at a time')}\n${chalk.dim('• .help for commands  •  .exit to quit')}`,
+    `${title}\n${chalk.dim(`Prose  v${VERSION}`)}\n${subtitle('Code that reads like English.')}\n\n${chalk.dim('• Type Prose statements directly  •  one line at a time')}\n${chalk.dim('• .help for commands  •  .exit to quit')}`,
     {
       padding: { top: 0, bottom: 1, left: 3, right: 3 },
       margin: { top: 1, bottom: 1 },
@@ -49,11 +47,9 @@ export function showBanner() {
 // Prompt
 // ---------------------------------------------------------------------------
 
-export function makePrompt() {
-  const cwd = process.cwd();
+export function makePrompt(cwd = process.cwd()) {
   const home = os.homedir();
   const displayPath = cwd.startsWith(home) ? '~' + cwd.slice(home.length) : cwd;
-  const dirName = path.basename(displayPath) || displayPath;
 
   return `${chalk.hex('#6c5ce7').bold('prose')} ${chalk.dim(displayPath)} ${chalk.hex('#a29bfe')('›')} `;
 }
@@ -124,20 +120,76 @@ export function createSpinner(text) {
 // ---------------------------------------------------------------------------
 
 const BUILTIN_COMMANDS = [
-  '.help', '.exit', '.quit', '.q', '.run', '.load',
-  '.vars', '.v', '.verbs', '.reset', '.clear', '.cls',
-  '.color', '.echo', '.pwd',
+  '.help',
+  '.exit',
+  '.quit',
+  '.q',
+  '.run',
+  '.load',
+  '.vars',
+  '.v',
+  '.verbs',
+  '.reset',
+  '.clear',
+  '.cls',
+  '.color',
+  '.echo',
+  '.pwd',
 ];
 
 const PROSE_KEYWORDS = [
-  'Print', 'If', 'Otherwise', 'While', 'For-Every', 'To', 'Result',
-  'Label', 'Jump', 'Execute', 'A', 'An', 'named', 'exists',
-  'Number', 'Text', 'List', 'Dictionary', 'User', 'Account',
-  'Increase', 'Lower', 'Set', 'Keep', 'Call', 'With',
-  'Whenever', 'Using', 'Include', 'Break', 'Continue', 'True', 'False', 'Not',
-  'Read', 'Write', 'Delete', 'Make', 'Copy', 'Rename', 'Touch', 'Append',
-  'Try', 'Catch', 'Run',
-  'Uppercase', 'Lowercase', 'Length', 'Split', 'Join', 'Replace',
+  'print',
+  'if',
+  'otherwise',
+  'otherwise-if',
+  'while',
+  'for-every',
+  'to',
+  'result',
+  'label',
+  'jump',
+  'execute',
+  'a',
+  'an',
+  'named',
+  'exists',
+  'number',
+  'text',
+  'list',
+  'dictionary',
+  'user',
+  'account',
+  'increase',
+  'lower',
+  'set',
+  'keep',
+  'call',
+  'with',
+  'whenever',
+  'using',
+  'include',
+  'break',
+  'continue',
+  'true',
+  'false',
+  'not',
+  'read',
+  'write',
+  'delete',
+  'make',
+  'copy',
+  'rename',
+  'touch',
+  'append',
+  'try',
+  'catch',
+  'run',
+  'uppercase',
+  'lowercase',
+  'length',
+  'split',
+  'join',
+  'replace',
 ];
 
 /**
@@ -162,7 +214,7 @@ export function completer(line) {
     const lastWord = words[words.length - 1] || '';
     const beforeLast = trimmed.slice(0, trimmed.length - lastWord.length);
     for (const kw of PROSE_KEYWORDS) {
-      if (kw.toLowerCase().startsWith(lastWord.toLowerCase())) {
+      if (kw.startsWith(lastWord)) {
         hits.push(leadWs + beforeLast + kw);
       }
     }

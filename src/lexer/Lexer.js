@@ -4,7 +4,7 @@
  * Handles:
  *   - Indentation-based blocks (INDENT/DEDENT tokens, Python-style)
  *   - Sentence termination (PERIOD)
- *   - Double-quoted strings with escapes
+ *   - double-quoted strings with escapes
  *   - Heredocs (multiline text blocks)
  *   - Numbers (integers and floats)
  *   - Words, punctuation, comments
@@ -13,6 +13,14 @@
 import { Token, TokenType, isSmallVariableName, smallVariableHint } from './Token.js';
 import { SyntaxError } from '../core/Errors.js';
 import { Logger } from '../core/Logger.js';
+import {
+  inlineMarkdownRanges,
+  isBlockquoteLine,
+  fenceOpen,
+  isFenceClose,
+  isTableStart,
+  isTableRow,
+} from './Markdown.js';
 
 const logger = new Logger('lexer');
 
@@ -22,13 +30,16 @@ export class Lexer {
    * @param {string} [filename] optional filename for error messages
    */
   constructor(source, filename = '<input>') {
-    this.source = source;
+    // Editors on Windows often prepend a BOM; it is not source text.
+    this.source = String(source)
+      .replace(/^\uFEFF/, '')
+      .replace(/^\u200B/, '');
     this.filename = filename;
     /** @type {Token[]} */
     this.tokens = [];
-    this.pos = 0;          // current character index
-    this.line = 1;         // 1-based
-    this.column = 1;       // 1-based
+    this.pos = 0; // current character index
+    this.line = 1; // 1-based
+    this.column = 1; // 1-based
     this.indentStack = [0]; // stack of indentation levels
     this.startOfLine = true; // are we at the start of a line?
     this.pendingNewline = false;
@@ -66,6 +77,28 @@ export class Lexer {
   // -----------------------------------------------------------------------
 
   _tokenizeLine() {
+    // Markdown block comments, # comment lines, fenced code blocks, and
+    // tables are skipped without changing indentation or emitting tokens.
+    if (this.startOfLine && this._skipMarkdownBlockLine()) {
+      return;
+    }
+
+    // A whitespace-only line is blank. It must not change indentation:
+    // reading it as indent 0 would emit DEDENT in the middle of a block.
+    if (this.startOfLine) {
+      let p = this.pos;
+      while (p < this.source.length && (this.source[p] === ' ' || this.source[p] === '\t')) p++;
+      if (p >= this.source.length || this._isNewline(this.source[p])) {
+        if (this.pendingNewline) {
+          this._emit(TokenType.NEWLINE, '\n');
+          this.pendingNewline = false;
+        }
+        this.pos = p;
+        this._advanceLine();
+        return;
+      }
+    }
+
     // Skip blank lines (but emit NEWLINE if we had content before)
     if (this._isNewline(this.source[this.pos])) {
       if (this.pendingNewline) {
@@ -92,15 +125,37 @@ export class Lexer {
         if (indent !== this.indentStack[this.indentStack.length - 1]) {
           throw new SyntaxError(
             `Inconsistent indentation (expected ${this.indentStack[this.indentStack.length - 1]}, got ${indent})`,
-            this.line, this.column
+            this.line,
+            this.column
           );
         }
       }
     }
 
+    // Decorative markdown/HTML markup on this line is ignored by the parser.
+    const mdLineStart = this.pos;
+    const mdLineEnd = this._lineEndAt(this.pos);
+    this._mdRanges = inlineMarkdownRanges(this.source.slice(mdLineStart, mdLineEnd));
+    this._mdIdx = 0;
+
     // Tokenize tokens on this line
     let atLineContentStart = true;
     while (this.pos < this.source.length && !this._isNewline(this.source[this.pos])) {
+      // Skip decorative markdown/HTML ranges.
+      while (this._mdIdx < this._mdRanges.length) {
+        const range = this._mdRanges[this._mdIdx];
+        const start = mdLineStart + range.start;
+        if (this.pos < start) break;
+        if (this.pos === start) {
+          const end = mdLineStart + range.end;
+          while (this.pos < end) this._advance();
+          this._mdIdx++;
+          continue;
+        }
+        this._mdIdx++;
+      }
+      if (this.pos >= this.source.length || this._isNewline(this.source[this.pos])) break;
+
       // Skip whitespace (spaces/tabs within a line, not at start)
       if (this.source[this.pos] === ' ' || this.source[this.pos] === '\t') {
         this._advance();
@@ -108,8 +163,12 @@ export class Lexer {
       }
 
       // Markdown bullets at the start of line content: - * +
-      if (atLineContentStart &&
-          (this.source[this.pos] === '-' || this.source[this.pos] === '*' || this.source[this.pos] === '+')) {
+      if (
+        atLineContentStart &&
+        (this.source[this.pos] === '-' ||
+          this.source[this.pos] === '*' ||
+          this.source[this.pos] === '+')
+      ) {
         const next = this.source[this.pos + 1];
         if (next === ' ' || next === '\t') {
           this._advance(); // marker
@@ -133,16 +192,18 @@ export class Lexer {
       }
 
       // Check for possessive 's
-      if (this.pos + 1 < this.source.length &&
-          this.source[this.pos] === "'" &&
-          this.source[this.pos + 1] === 's') {
+      if (
+        this.pos + 1 < this.source.length &&
+        this.source[this.pos] === "'" &&
+        this.source[this.pos + 1] === 's'
+      ) {
         this._advance(); // skip '
         this._advance(); // skip s
         this._emit(TokenType.POSSESSIVE, "'s");
         continue;
       }
 
-      // Double-quoted string
+      // double-quoted string
       if (this.source[this.pos] === '"') {
         this._readString();
         continue;
@@ -219,14 +280,24 @@ export class Lexer {
       }
 
       const ch = this.source[this.pos];
-      if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '%' ||
-          ch === '>' || ch === '<' || ch === '=' || ch === '!') {
+      if (
+        ch === '+' ||
+        ch === '-' ||
+        ch === '*' ||
+        ch === '/' ||
+        ch === '%' ||
+        ch === '>' ||
+        ch === '<' ||
+        ch === '=' ||
+        ch === '!' ||
+        ch === '|'
+      ) {
         this._advance();
         this._emit(TokenType.OPERATOR, ch);
         continue;
       }
 
-      // Number (including decimals)
+      // number (including decimals)
       if (this._isDigit(this.source[this.pos])) {
         this._readNumber();
         continue;
@@ -240,7 +311,7 @@ export class Lexer {
         const savedCol = this.column;
         const word = this._readRawWord();
 
-        if (word.toLowerCase() === 'exists') {
+        if (word === 'exists') {
           // Check if followed by " as follows until"
           this._advanceWhitespace();
           if (this._sourceMatch('as follows until')) {
@@ -250,13 +321,12 @@ export class Lexer {
             // Skip " as follows until"
             // (already consumed by _sourceMatch)
 
-            // Read the terminator
+            // read the terminator
             this._advanceWhitespace();
             const termStartLine = this.line;
             const termStartCol = this.column;
             let terminator = '';
-            while (this.pos < this.source.length &&
-                   this._isWordChar(this.source[this.pos])) {
+            while (this.pos < this.source.length && this._isWordChar(this.source[this.pos])) {
               terminator += this.source[this.pos];
               this._advance();
             }
@@ -267,14 +337,10 @@ export class Lexer {
               this._advanceLine();
             }
 
-            // Read heredoc content until the terminator
+            // read heredoc content until the terminator
             let value = '';
             while (this.pos < this.source.length) {
               // Check if this line starts with the terminator
-              const lineStartPos = this.pos;
-              const lineStartLine = this.line;
-
-              // Read the first word of this line
               let firstWord = '';
               let wp = this.pos;
               while (wp < this.source.length && this._isWordChar(this.source[wp])) {
@@ -285,10 +351,12 @@ export class Lexer {
               if (firstWord === terminator) {
                 // Check that the terminator is on its own (followed by whitespace or newline or EOF)
                 const afterPos = wp;
-                if (afterPos >= this.source.length ||
-                    this._isNewline(this.source[afterPos]) ||
-                    this.source[afterPos] === ' ' ||
-                    this.source[afterPos] === '\t') {
+                if (
+                  afterPos >= this.source.length ||
+                  this._isNewline(this.source[afterPos]) ||
+                  this.source[afterPos] === ' ' ||
+                  this.source[afterPos] === '\t'
+                ) {
                   // Consume the terminator line
                   this.pos = afterPos;
                   this._skipToEndOfLine();
@@ -299,14 +367,14 @@ export class Lexer {
                 }
               }
 
-              // Read one line of content
+              // read one line of content
               let lineContent = '';
               while (this.pos < this.source.length && !this._isNewline(this.source[this.pos])) {
                 lineContent += this.source[this.pos];
                 this._advance();
               }
 
-              // Trim trailing whitespace but preserve intentional formatting
+              // trim trailing whitespace but preserve intentional formatting
               if (value.length > 0) value += '\n';
               value += lineContent;
 
@@ -322,7 +390,7 @@ export class Lexer {
             this.pendingNewline = true;
             continue;
           } else {
-            // Not a heredoc, restore position and emit the word normally
+            // not a heredoc, restore position and emit the word normally
             this.pos = savedPos;
             this.line = savedLine;
             this.column = savedCol;
@@ -333,7 +401,7 @@ export class Lexer {
             continue;
           }
         } else {
-          // Not "exists", emit the word normally
+          // not "exists", emit the word normally
           // Position is already advanced by _readRawWord
           this._emit(TokenType.WORD, word, savedLine, savedCol);
           continue;
@@ -343,11 +411,12 @@ export class Lexer {
       // Unknown character
       throw new SyntaxError(
         `Unexpected character '${this.source[this.pos]}'`,
-        this.line, this.column
+        this.line,
+        this.column
       );
     }
 
-    // End of line reached — always emit NEWLINE so period-less markdown lists
+    // end of line reached — always emit NEWLINE so period-less markdown lists
     // and English sentences terminate.
     if (this.pos >= this.source.length || this._isNewline(this.source[this.pos])) {
       this._emit(TokenType.NEWLINE, '\n');
@@ -360,14 +429,110 @@ export class Lexer {
   }
 
   // -----------------------------------------------------------------------
+  // Markdown skipping
+  // -----------------------------------------------------------------------
+
+  /** end index of the line containing `pos` (before its newline). */
+  _lineEndAt(pos) {
+    let p = pos;
+    while (p < this.source.length && !this._isNewline(this.source[p])) p++;
+    return p;
+  }
+
+  /** Start index of the line after `lineEnd`, or EOF. */
+  _nextLineStart(lineEnd) {
+    let p = lineEnd;
+    if (p < this.source.length) {
+      if (this.source[p] === '\r') {
+        p++;
+        if (p < this.source.length && this.source[p] === '\n') p++;
+      } else if (this.source[p] === '\n') {
+        p++;
+      }
+    }
+    return p;
+  }
+
+  /** Consume one source line including its newline, updating line/column. */
+  _consumeRawLine() {
+    this._skipToEndOfLine();
+    if (this.pos < this.source.length && this._isNewline(this.source[this.pos])) {
+      this._advanceLine();
+    }
+  }
+
+  /** Bookkeeping shared with blank lines when raw lines are skipped. */
+  _finishSkippedLines() {
+    if (this.pendingNewline) {
+      this._emit(TokenType.NEWLINE, '\n');
+      this.pendingNewline = false;
+    }
+    this.startOfLine = true;
+  }
+
+  /**
+   * Skip block-level markdown comments (blockquotes, # comment lines,
+   * fenced code blocks, and tables) at the current line start.
+   * @returns {boolean} true when at least one line was skipped.
+   */
+  _skipMarkdownBlockLine() {
+    if (this.pos >= this.source.length) return false;
+    const lineEnd = this._lineEndAt(this.pos);
+    const trimmed = this.source.slice(this.pos, lineEnd).trim();
+
+    if (isBlockquoteLine(trimmed) || trimmed.startsWith('#')) {
+      this._consumeRawLine();
+      this._finishSkippedLines();
+      return true;
+    }
+
+    const fence = fenceOpen(trimmed);
+    if (fence) {
+      this._consumeRawLine(); // opening fence
+      while (this.pos < this.source.length) {
+        const end = this._lineEndAt(this.pos);
+        const text = this.source.slice(this.pos, end).trim();
+        this._consumeRawLine();
+        if (isFenceClose(text, fence.char, fence.len)) break;
+      }
+      this._finishSkippedLines();
+      return true;
+    }
+
+    // Table: header line + delimiter line + body rows.
+    const nextStart = this._nextLineStart(lineEnd);
+    if (nextStart < this.source.length) {
+      const nextEnd = this._lineEndAt(nextStart);
+      const headerLine = this.source.slice(this.pos, lineEnd);
+      const delimiterLine = this.source.slice(nextStart, nextEnd);
+      if (isTableStart(headerLine, delimiterLine)) {
+        this._consumeRawLine(); // header
+        this._consumeRawLine(); // delimiter
+        while (this.pos < this.source.length) {
+          const end = this._lineEndAt(this.pos);
+          const text = this.source.slice(this.pos, end).trim();
+          if (!isTableRow(text)) break;
+          this._consumeRawLine();
+        }
+        this._finishSkippedLines();
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // -----------------------------------------------------------------------
   // Readers for specific token types
   // -----------------------------------------------------------------------
 
   _readIndent() {
     let spaces = 0;
     const startPos = this.pos;
-    while (this.pos < this.source.length &&
-           (this.source[this.pos] === ' ' || this.source[this.pos] === '\t')) {
+    while (
+      this.pos < this.source.length &&
+      (this.source[this.pos] === ' ' || this.source[this.pos] === '\t')
+    ) {
       if (this.source[this.pos] === '\t') {
         spaces += 4; // tabs = 4 spaces
       } else {
@@ -375,7 +540,7 @@ export class Lexer {
       }
       this._advance();
     }
-    // If this line is blank (only whitespace then newline), reset
+    // if this line is blank (only whitespace then newline), reset
     if (this.pos < this.source.length && this._isNewline(this.source[this.pos])) {
       this.pos = startPos;
       return 0; // blank line
@@ -444,7 +609,7 @@ export class Lexer {
         }
         this._advance(); // skip $
         this._advance(); // skip {
-        // Read variable name until }
+        // read variable name until }
         let varName = '';
         while (this.pos < this.source.length && this.source[this.pos] !== '}') {
           if (this._isNewline(this.source[this.pos])) {
@@ -460,7 +625,8 @@ export class Lexer {
         if (trimmed && !trimmed.includes(' ') && !isSmallVariableName(trimmed)) {
           throw new SyntaxError(
             `Variable names start with a lowercase letter (use "\${${smallVariableHint(trimmed)}}")`,
-            startLine, startCol
+            startLine,
+            startCol
           );
         }
         segments.push({ t: 'var', n: trimmed });
@@ -471,13 +637,27 @@ export class Lexer {
         this._advance();
         const escaped = this.source[this.pos];
         switch (escaped) {
-          case 'n': value += '\n'; break;
-          case 't': value += '\t'; break;
-          case 'r': value += '\r'; break;
-          case '"': value += '"'; break;
-          case '\\': value += '\\'; break;
-          case '$': value += '$'; break;
-          default: value += escaped; break;
+          case 'n':
+            value += '\n';
+            break;
+          case 't':
+            value += '\t';
+            break;
+          case 'r':
+            value += '\r';
+            break;
+          case '"':
+            value += '"';
+            break;
+          case '\\':
+            value += '\\';
+            break;
+          case '$':
+            value += '$';
+            break;
+          default:
+            value += escaped;
+            break;
         }
         this._advance();
       } else if (this._isNewline(ch)) {
@@ -497,10 +677,9 @@ export class Lexer {
     const startLine = this.line;
     const startCol = this.column;
 
-    // Read the terminator word
+    // read the terminator word
     let terminator = '';
-    while (this.pos < this.source.length &&
-           this._isWordChar(this.source[this.pos])) {
+    while (this.pos < this.source.length && this._isWordChar(this.source[this.pos])) {
       terminator += this.source[this.pos];
       this._advance();
     }
@@ -512,22 +691,22 @@ export class Lexer {
     let value = '';
     while (this.pos < this.source.length) {
       // Check if this line starts with the terminator
-      const lineStart = this.pos;
       let matched = true;
       for (let i = 0; i < terminator.length; i++) {
-        if (this.pos + i >= this.source.length ||
-            this.source[this.pos + i] !== terminator[i]) {
+        if (this.pos + i >= this.source.length || this.source[this.pos + i] !== terminator[i]) {
           matched = false;
           break;
         }
       }
-      // After terminator, must be end of line or whitespace + end of line
+      // after terminator, must be end of line or whitespace + end of line
       if (matched) {
         const after = this.pos + terminator.length;
-        if (after >= this.source.length ||
-            this._isNewline(this.source[after]) ||
-            this.source[after] === ' ' ||
-            this.source[after] === '\t') {
+        if (
+          after >= this.source.length ||
+          this._isNewline(this.source[after]) ||
+          this.source[after] === ' ' ||
+          this.source[after] === '\t'
+        ) {
           // Check that it's on its own line (only whitespace before it on this line)
           // Actually the spec shows the terminator at the start of its own line
           // Let's be flexible: terminator can appear anywhere on a line by itself
@@ -542,7 +721,7 @@ export class Lexer {
         }
       }
 
-      // Read one line of heredoc content
+      // read one line of heredoc content
       const lineContent = this._readLineContent();
       if (value.length > 0) value += '\n';
       value += lineContent;
@@ -632,9 +811,10 @@ export class Lexer {
       }
     }
     // Scientific exponent: 1e-3, 2.5E+10
-    if (this.pos < this.source.length &&
-        (this.source[this.pos] === 'e' || this.source[this.pos] === 'E')) {
-      const expPos = this.pos;
+    if (
+      this.pos < this.source.length &&
+      (this.source[this.pos] === 'e' || this.source[this.pos] === 'E')
+    ) {
       let exp = this.source[this.pos];
       const afterE = this.pos + 1 < this.source.length ? this.source[this.pos + 1] : '';
       let digitsStart = this.pos + 1;
@@ -666,7 +846,7 @@ export class Lexer {
   }
 
   /**
-   * Read the rest of the current line (not including the newline).
+   * read the rest of the current line (not including the newline).
    * @returns {string}
    */
   _readLineContent() {
@@ -691,7 +871,7 @@ export class Lexer {
   }
 
   /**
-   * Read a brace-delimited raw text block { ... }.
+   * read a brace-delimited raw text block { ... }.
    * Handles balanced braces for nested content (e.g. DSLs containing braces).
    * The content between the outer { } is captured verbatim including newlines.
    */
@@ -703,7 +883,6 @@ export class Lexer {
 
     let depth = 1;
     let value = '';
-    const startPos = this.pos;
 
     while (this.pos < this.source.length && depth > 0) {
       const ch = this.source[this.pos];
@@ -736,10 +915,7 @@ export class Lexer {
     }
 
     if (depth > 0) {
-      throw new SyntaxError(
-        'Unterminated brace block (missing closing })',
-        startLine, startCol
-      );
+      throw new SyntaxError('Unterminated brace block (missing closing })', startLine, startCol);
     }
 
     this._emit(TokenType.BRACEBLOCK, value, startLine, startCol);
@@ -783,14 +959,16 @@ export class Lexer {
   }
 
   _advanceWhitespace() {
-    while (this.pos < this.source.length &&
-           (this.source[this.pos] === ' ' || this.source[this.pos] === '\t')) {
+    while (
+      this.pos < this.source.length &&
+      (this.source[this.pos] === ' ' || this.source[this.pos] === '\t')
+    ) {
       this._advance();
     }
   }
 
   /**
-   * Read a raw word from the source without emitting a token.
+   * read a raw word from the source without emitting a token.
    * Advances position past the word. Returns the word string.
    * @returns {string}
    */
@@ -811,10 +989,9 @@ export class Lexer {
    * @returns {boolean}
    */
   _sourceMatch(str) {
-    const lower = str.toLowerCase();
-    for (let i = 0; i < lower.length; i++) {
+    for (let i = 0; i < str.length; i++) {
       if (this.pos + i >= this.source.length) return false;
-      if (this.source[this.pos + i].toLowerCase() !== lower[i]) return false;
+      if (this.source[this.pos + i] !== str[i]) return false;
     }
     // Advance past the matched string
     for (let j = 0; j < str.length; j++) this._advance();
@@ -822,18 +999,19 @@ export class Lexer {
   }
 
   /**
-   * Check if the next characters match a string (case-insensitive).
+   * Check if the next characters match a string (case-sensitive).
    * Only advances position if it matches.
    */
   _match(str) {
-    const lower = str.toLowerCase();
-    let i = 0;
-    for (i = 0; i < lower.length; i++) {
+    for (let i = 0; i < str.length; i++) {
       if (this.pos + i >= this.source.length) return false;
-      if (this.source[this.pos + i].toLowerCase() !== lower[i]) return false;
+      if (this.source[this.pos + i] !== str[i]) return false;
     }
-    // Make sure it's a word boundary
-    if (this.pos + i < this.source.length && this._isWordChar(this.source[this.pos + i])) {
+    // make sure it's a word boundary
+    if (
+      this.pos + str.length < this.source.length &&
+      this._isWordChar(this.source[this.pos + str.length])
+    ) {
       return false;
     }
     // Advance past the matched string
@@ -841,11 +1019,19 @@ export class Lexer {
     return true;
   }
 
-  _isDigit(ch) { return ch >= '0' && ch <= '9'; }
-  _isAlpha(ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_'; }
-  _isWordStart(ch) { return this._isAlpha(ch) || ch === '_'; }
+  _isDigit(ch) {
+    return ch >= '0' && ch <= '9';
+  }
+  _isAlpha(ch) {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_';
+  }
+  _isWordStart(ch) {
+    return this._isAlpha(ch) || ch === '_';
+  }
   _isWordChar(ch) {
     return this._isAlpha(ch) || this._isDigit(ch) || ch === '_' || ch === '-';
   }
-  _isNewline(ch) { return ch === '\n' || ch === '\r'; }
+  _isNewline(ch) {
+    return ch === '\n' || ch === '\r';
+  }
 }

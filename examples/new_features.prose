@@ -1,75 +1,76 @@
 # Comprehensive test of all new features
 
 # --- Arithmetic Expressions ---
-A Number named x exists.
-x is 5 plus 3.
-Print "5 + 3 = " followed by x.
+a number named x exists.
+set x to 5 plus 3.
+print "5 + 3 = " followed by x.
 
-A Number named y exists.
-y is 10 minus 4.
-Print "10 - 4 = " followed by y.
+a number named y exists.
+set y to 10 minus 4.
+print "10 - 4 = " followed by y.
 
-A Number named z exists.
-z is 3 times 7.
-Print "3 * 7 = " followed by z.
+a number named z exists.
+set z to 3 times 7.
+print "3 * 7 = " followed by z.
 
-A Number named w exists.
-w is 20 divided by 4.
-Print "20 / 4 = " followed by w.
+a number named w exists.
+set w to 20 divided by 4.
+print "20 / 4 = " followed by w.
 
 # --- Comparisons ---
-A Number named score exists.
-score is 85.
+a number named score exists.
+set score to 85.
 
-If score is greater than or equal to 80
-    Print "Grade: A".
-Otherwise If score is greater than or equal to 70
-    Print "Grade: B".
-Otherwise If score is greater than or equal to 60
-    Print "Grade: C".
-Otherwise
-    Print "Grade: F".
+if score is greater than or equal to 80
+    print "Grade: A".
+otherwise if score is greater than or equal to 70
+    print "Grade: B".
+otherwise if score is greater than or equal to 60
+    print "Grade: C".
+otherwise
+    print "Grade: F".
 
 # --- Logic operators ---
-A Number named a exists.
-a is 10.
+a number named a exists.
+set a to 10.
 
-A Number named b exists.
-b is 20.
+a number named b exists.
+set b to 20.
 
-If a is greater than 5 and b is less than 30
-    Print "Both conditions true".
+if a is greater than 5 and b is less than 30
+    print "Both conditions true".
 
-If a is less than 5 or b is greater than 15
-    Print "At least one condition true".
+if a is less than 5 or b is greater than 15
+    print "At least one condition true".
 
 # --- Equality ---
-If score is equal to 85
-    Print "Score equals 85".
+if score is equal to 85
+    print "Score equals 85".
 
-If score is not equal to 100
-    Print "Score is not 100".
+if score is not equal to 100
+    print "set Score to not 100".
 
 # --- File I/O ---
-Write "Hello from Prose file I/O!" to the file "test_output.txt".
+write "Hello from Prose file I/O!" to the file "test_output.txt".
 
-A Text named file-content exists.
-Read the file "test_output.txt" into file-content.
-Print "File content: " followed by file-content.
+a text named file-content exists.
+read the file "test_output.txt" into file-content.
+print "File content: " followed by file-content.
+delete the file "test_output.txt".
 
 # --- JSON Parsing ---
-A Text named json-source exists.
-json-source is "{\"name\": \"Alice\", \"age\": 30, \"skills\": [\"coding\", \"design\"]}".
+a text named json-source exists.
+set json-source to "{\"name\": \"Alice\", \"age\": 30, \"skills\": [\"coding\", \"design\"]}".
 
-A Dictionary named parsed exists.
-parsed is the parsed JSON of json-source.
+a dictionary named parsed exists.
+set parsed to parse-json(json-source).
 
-Print "JSON name: " followed by (the value for "name" inside parsed).
+print "JSON name: " followed by (dict-get(parsed, "name")).
 
 # --- Try/Catch ---
-Try
-    Execute the shell command `nonexistent-command-xyz`.
-Catch the error into err-msg
-    Print "Caught error: " followed by err-msg.
+try
+    execute the shell command `nonexistent-command-xyz`.
+catch the error into err-msg
+    print "Caught error: " followed by err-msg.
 
-Print "Program continues after error handling".
+print "Program continues after error handling".

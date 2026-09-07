@@ -1,33 +1,33 @@
 # All New Features Demo
 
 # --- String Interpolation ---
-A Text named name exists.
-name is "Alice".
-A Number named age exists.
-age is 30.
-Print "Hello, ${name}! You are ${age} years old".
+a text named name exists.
+set name to "Alice".
+a number named age exists.
+set age to 30.
+print "Hello, ${name}! You are ${age} years old".
 
 # --- Environment Variables ---
-A Text named home exists.
-home is the environment variable "USERPROFILE".
-Print "User home: " followed by home.
+a text named home exists.
+set home to env("USERPROFILE").
+print "User home: " followed by home.
 
 # --- String Builtins (via side-note calls) ---
-A Text named shout exists.
-shout is (Uppercase "hello world").
-Print shout.
+a text named shout exists.
+set shout to uppercase("hello world").
+print shout.
 
-A Text named quiet exists.
-quiet is (Lowercase "HELLO WORLD").
-Print quiet.
+a text named quiet exists.
+set quiet to lowercase("HELLO WORLD").
+print quiet.
 
 # --- For-Range Loop ---
-Print "Counting 1 to 5:".
-For Every Number from 1 to 5
-    Print _index.
+print "Counting 1 to 5:".
+for every number from 1 to 5
+    print _index.
 
 # --- Pipe Shell ---
-Run the shell command `echo hello` and pipe to `findstr hello`.
+run the shell command `echo hello` and pipe to `findstr hello`.
 
 # --- Include ---
-Include "examples/hello.prose".
+include "examples/hello.prose".

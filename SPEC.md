@@ -1,18 +1,22 @@
 # Prose Language Specification (SPEC.md)
 
-This document is the **normative** description of Prose for humans and for agents implementing, generating, or reviewing Prose. The tutorial is pedagogical; this spec is complete. If tutorial and spec disagree, the spec wins. The interpreter in `src/` is the reference implementation.
+This document is the normative description of Prose for humans and agents implementing, generating, or reviewing Prose. The implementation in `src/` is the reference.
 
 ## 1. Overview
 
-Prose is a practical, declarative, and highly structured programming language designed to make code read like standard English prose. Statements are complete sentences, usually ending with a period (`.`). A newline also ends a statement (so markdown lists need no `.`). Blocks use indentation-based scoping (Python-style).
+Prose is a declarative, sentence-oriented programming language. Statements are sentences or commands. Blocks are indentation-based. There is one language surface: lowercase English sentences with explicit calls and grouping.
+
+Multi-word verb names are hyphenated (`is-divisible-by`, `transfer-money`). Because verb signatures are collected before parsing, a declared hyphenated verb can also be written as its spaced phrase in call and comparison positions (`is divisible by`, `transfer money`). The longest matching declared phrase wins.
 
 ### Design Principles
 
-1. **English-like syntax**: Code reads as grammatical English sentences
-2. **Everything is a String** (Tcl-inspired): All data can be treated as text at runtime
-3. **Declarative queries**: Collection filtering without manual loops
-4. **Reactive programming**: Native `Whenever` blocks for event-driven behavior
-5. **Explicit control flow**: `If`/`Otherwise`, `While`, `For every`, and `Goto`/`Label`
+1. **Readable sentences**: statement keywords are lowercase English words.
+2. **Compositional expressions**: values, calls, and grouping have explicit boundaries.
+3. **One namespace**: functions and variables share a namespace; functions are first-class values.
+4. **Explicit roles**: verb arguments after the first are named with role labels in command style.
+5. **Hyphenated verbs expand by word**: declared `is-...` verbs form infix comparisons; other hyphenated verbs form spaced calls.
+6. **Decorative markdown**: GFM styling is ignored at parse time, never at runtime.
+7. **Everything is text-compatible**: values can be rendered as strings; commands and interpolation are built in.
 
 ---
 
@@ -20,130 +24,127 @@ Prose is a practical, declarative, and highly structured programming language de
 
 ### 2.1 Tokens
 
-| Token Type | Description | Example |
-|-----------|-------------|---------|
-| `WORD` | Identifiers and keywords | `alice`, `Print`, `exists` |
-| `NUMBER` | Integers and decimals | `42`, `3.14` |
-| `TEXT` | Double-quoted strings | `"Hello, World!"` |
-| `COMMAND` | Backtick-quoted OS command | `` `echo hello` `` |
-| `HEREDOC` | Multiline text blocks | (see Heredocs) |
-| `POSSESSIVE` | Possessive marker | `'s` |
-| `PERIOD` | Sentence terminator | `.` |
-| `COMMA` | List separator | `,` |
-| `LPAREN` / `RPAREN` | Side-note delimiters | `(` `)` |
-| `LBRACE` / `RBRACE` | Not emitted; `{...}` becomes `BRACEBLOCK` | |
-| `DOT` | Field access when `.` is immediately followed by a letter | `ada.age` |
-| `BULLET` | Markdown list marker at line start | `- `, `* `, `+ ` |
-| `INDENT` / `DEDENT` | Indentation change | (virtual tokens) |
-| `NEWLINE` | End of a source line | `\n` |
-| `EOF` | End of file | (virtual token) |
-| `BRACEBLOCK` | Raw text between `{ }` | DSL content |
-| `INTERPOLATED` | String with `${var}` | `"Hello, ${name}"` |
+| Token Type              | Description                                               | Example                     |
+| ----------------------- | --------------------------------------------------------- | --------------------------- |
+| `WORD`                  | Identifiers, keywords, types, verb/role words             | `alice`, `print`, `exists`  |
+| `NUMBER`                | Integers and decimals                                     | `42`, `3.14`, `1.5e2`       |
+| `TEXT`                  | Double-quoted strings                                     | `"Hello, World!"`           |
+| `COMMAND`               | Backtick-quoted OS command                                | `` `echo hello` ``          |
+| `HEREDOC`               | Multiline text block                                      | (see 2.6)                   |
+| `POSSESSIVE`            | Possessive marker                                         | `'s`                        |
+| `PERIOD`                | Sentence terminator                                       | `.`                         |
+| `COMMA`                 | Argument / list separator                                 | `,`                         |
+| `LPAREN` / `RPAREN`     | Grouping and call delimiters                              | `(` `)`                     |
+| `BRACEBLOCK`            | Raw text between `{ }`                                    | DSL content                 |
+| `DOT`                   | Field access when `.` is immediately followed by a letter | `ada.age`                   |
+| `BULLET`                | Markdown list marker at line start                        | `- `, `* `, `+ `            |
+| `OPERATOR`              | Symbolic operators                                        | `+ - * / % > < >= <= == !=` |
+| `LBRACKET` / `RBRACKET` | Index delimiters                                          | `xs[0]`                     |
+| `INDENT` / `DEDENT`     | Indentation change (virtual)                              |                             |
+| `NEWLINE`               | End of a source line                                      | `\n`                        |
+| `EOF`                   | End of file (virtual)                                     |                             |
+| `INTERPOLATED`          | String with `${var}` interpolation                        | `"Hello, ${name}"`          |
 
-**Capitalization (normative):**
+### 2.2 Case (normative)
 
-- **Keywords that open a statement or clause** start with a capital: `Print`, `If`, `Otherwise`, `Otherwise If`, `While`, `For Every`, `To`, `Result`, `Set`, `Increase`, `Label`, `Jump`, `Try`, `Catch`, `Keep`, `Call`, `Using`, `Include`, `Whenever`, `After`, `Every`, `A` / `An` (in declarations), `Inside`, `Find`, `Read`, `Write`, and the other file verbs.
-- **Verb names** start with a capital: `To Greet a Person`, `Greet ada.`, `(Uppercase "hi")`.
-- **Types** start with a capital: `Number`, `Person`, `Client`.
-- **Articles and prepositions** stay lowercase: `a`, `an`, `the`, `of`, `to`, `by`, `in`, `from`, `using` (as a role filler), `is`, `named`, `exists`.
-- **Variables** start with a lowercase letter: `score`, `myScore`, `my_score`, `my-score`. `Age is 30.` is a syntax error.
+- Keywords and grammar words are exact lowercase and case-sensitive: `print`, `if`, `otherwise`, `otherwise-if`, `while`, `for`, `for-every`, `every`, `to`, `set`, `return`, `not`, `true`, `false`, `try`, `catch`, `keep`, `call`, `using`, `include`, `whenever`, `after`, `read`, `write`, `delete`, `make`, `change`, `copy`, `rename`, `touch`, `append`, `run`, `execute`, `break`, `continue`, `label`, `jump`, `inside`, `find`, `find-every`, `a`, `an`. `result` is an ordinary identifier, not a keyword.
+- Verb names, builtins, and types are lowercase.
+- Variables start with a lowercase letter or `_`; the rest may use camelCase, snake_case, or kebab-case: `score`, `myScore`, `my_score`, `my-score`. `Age is 30.` and `set Age to 30.` are syntax errors.
+- Capitalized keyword spellings (`Print`, `If`, `Set`, ...) are not keywords and raise a syntax error with the lowercase spelling suggested.
+- Runtime name lookup is case-sensitive: `myScore` and `myscore` are different names.
 
-Lookup of names and verbs is still case-insensitive internally. The source form must use the capitals above. `print "hi".` is not a Print statement.
+### 2.3 Statement terminators
 
-### 2.1.1 Statement terminators
+A statement ends at the first of: `PERIOD`, `NEWLINE`, `DEDENT`, `EOF`, or `RPAREN` inside an argument/group. A missing period at line end is valid.
 
-A statement ends at the first of: `PERIOD` (`.`), `NEWLINE`, `DEDENT`, `EOF`, or `RPAREN` (inside a side-note). A missing `.` at end of line is valid.
+A `.` immediately followed by a letter is `DOT` (field access: `ada.age`), not a terminator. `1. print "one"` is a numbered list item. `3.14` is a number.
 
-A `.` immediately followed by a letter is `DOT` (field access: `ada.age`), not a terminator. `1. Print` (digit, period, space) is a numbered list item. `3.14` is a number.
+### 2.4 Indentation
 
-### 2.2 Indentation
+Spaces or tabs (1 tab = 4 spaces). `INDENT`/`DEDENT` tokens are emitted Python-style. Blank lines and whitespace-only lines do not change indentation.
 
-Indentation uses spaces or tabs (1 tab = 4 spaces). INDENT/DEDENT tokens are generated Python-style when indentation levels change. Blank lines are ignored.
+### 2.5 Comments and markdown blocks
 
-### 2.3 Comments
+- `#` starts a line comment. Lines whose first non-space character is `#` are skipped.
+- GFM blockquotes (lines starting with `>`) are skipped as comments.
+- Fenced code blocks (` ``` ` or `~~~`, three or more) are skipped entirely, from opening fence through closing fence, including body.
+- GFM tables (header row, delimiter row, body rows) are skipped entirely.
+- `#` headings remain line comments.
 
-Lines starting with `#` are comments and ignored.
+### 2.6 Heredocs
 
-### 2.4 Articles
-
-The articles `a`, `an`, and `the` are decorative and skipped during parsing unless they carry structural meaning (e.g., `A Type named x exists.`).
-
-### 2.5 Heredocs
-
-```
-A Text named x exists as follows until TERMINATOR:
+```prose
+a text named x exists as follows until TERMINATOR
     content lines
 TERMINATOR
 ```
 
-The terminator is a custom word. Content is read verbatim until a line starting with the terminator is found. The header line's `exists as follows until TERM` is consumed by the lexer, which emits `WORD("exists")` followed by a `HEREDOC` token.
+Also supported as a chevron heredoc expression:
 
-### 2.6 Quotes
+```prose
+set msg to <<TERMINATOR
+    content lines
+TERMINATOR
+```
 
-| Form | Meaning |
-|------|---------|
-| `"text"` | **String** (Text). Escapes: `\"`, `\\`, `\n`, `\t`, `\r`. Interpolation: `"Hello, ${name}"`. |
-| `` `command` `` | **Command**. Never a string. As a statement it runs; as an expression it captures stdout. |
+The terminator is a custom word. Content is verbatim until a line starting with the terminator. The lexer emits `HEREDOC`; the declaration consumes it.
 
-Do not put OS commands in double quotes. `"dir"` is the four-character string dir; `` `dir` `` is a shell command.
+### 2.7 Quotes and commands
 
-### 2.8 Identifiers
+| Form            | Meaning                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| `"text"`        | **String** (Text). Escapes: `\"`, `\\`, `\n`, `\t`, `\r`. Interpolation: `"Hello, ${name}"`.      |
+| `` `command` `` | **Command**. Never a string. As a statement it runs; as an expression it captures stdout as Text. |
 
-Variables **must** start with a lowercase letter. They may be **camelCase**, **snake_case**, or **kebab-case**: `score`, `myScore`, `my_score`, `my-score`. Types and verb names stay Capitalized. `Age is 30.` is a syntax error; write `age is 30.`
+Commands may not span lines; backslash escapes `` \` `` and `\\`.
 
-Hyphens bind inside a word (`transformed-by` is one token). Put spaces around `-` when it means minus: `x - y`.
+### 2.8 Articles and references
 
-### 2.9 Compound keywords (kebab-case)
+- `a` and `an` are optional decoration only in declarations and verb slot types:
+  - `a person named ada exists.` / `person named ada exists.`
+  - `to greet a person`
+- `the` is a reserved reference determiner and is not skipped as noise. It introduces reference phrases and property references:
+  - `the active admin`, `the number`, `the third admin`
+  - `the name of x`, `the from number` (role-typed slot in a verb body)
+- `the` is not part of any builtin operation name.
 
-Where English used several keywords, a single kebab-case word is preferred.
+### 2.9 Identifiers, types, verbs, roles, verb phrases
 
-| Verbose | Kebab / short |
-|---------|----------------|
-| `followed by` | `followed-by` or `+` |
-| `Every item in Scores transformed by Double` | `Scores transformed-by Double` |
-| `Every item in Scores where cond` | `Scores filtered-by cond` |
-| `is greater than` | `greater-than` or `>` |
-| `is less than` | `less-than` or `<` |
-| `is greater than or equal to` | `greater-or-equal` or `>=` |
-| `is less than or equal to` | `less-or-equal` or `<=` |
-| `is equal to` | `equal-to` or `==` |
-| `is not equal to` | `not-equal-to` or `!=` |
-| `divided by` | `divided-by` or `/` |
-| `plus` / `minus` / `times` | `+` `-` `*` |
-| `For Every` | `For-Every` |
-| `Otherwise If` | `Otherwise-If` |
-| `Find every User in Staff whose role is` | `Find User in Staff with-role` |
-| `A Text named warning exists as follows until End` | `warning <<End` |
-| `Write X to the file "f"` | `Write x to "f"` |
-| `Read the file "f" into C` | `Read "f" into c` |
+- **Types**: builtins `number`, `text`, `list`, `dictionary`, `account`, `system`; custom types are lowercase names of at least two letters (`person`, `client`). Unknown custom types create entity blueprints.
+- **Verb names**: lowercase single words; multi-word verb names are hyphenated (`is-divisible-by`, `transfer-money`).
+- **Built-in hyphenated verbs**: `parse-json`, `list-files`, `dict-get`, and the comparison verbs `is-greater-than`, `is-less-than`, `is-greater-than-or-equal-to`, `is-less-than-or-equal-to`, `is-equal-to`, `is-not-equal-to`, `is-divisible-by`.
+- **Spaced verb phrases**: every declared hyphenated verb name can also be written as its words separated by spaces.
+  - A user-defined `to is-...` verb (or built-in comparator) forms an infix comparison: `left is ... right`.
+  - Other user-defined hyphenated verbs form prefix command calls and spaced function calls: `transfer money 5 from 1 to 2.`, `transfer money(5, 1, 2)`.
+  - Built-in hyphenated functions form spaced function calls: `parse json(text)`, `dict get(d, "key")`, `list files(".")`.
+  - Matching uses all declared verb signatures collected before parsing plus the built-in hyphenated manifest. The longest matching phrase wins.
+  - Only verb names expand. Variables, properties, entities, aliases, and types retain their hyphenated spelling as single identifiers.
+- **Role words**: fixed reserved set `using`, `with`, `into`, `from`, `by`, `as`, `to`, `at`, `on`. `and` is not a role word; it is boolean/list conjunction. Role words cannot be variable names.
+- **Word grammar**: hyphens bind inside one word (`my-score`, `is-divisible-by`). Put spaces around `-` for subtraction: `x - y`.
 
-`+` concatenates if either side is not a Number; otherwise it adds.
+### 2.10 GFM markdown styling (decorative)
 
-There is **no operator precedence**. `2 + 3 * 4` is `((2+3)*4)`. Use parentheses: `(2 + 3) * 4`.
+GFM markdown and inline HTML are decorative source styling. They are ignored at parse time only: the original source is retained for tooling, REPL display, and error context. Styling has no runtime effect.
 
-`.` is **field access only** (`ada.age`), never a method call. Call verbs as sentences: `Settle ada`.
+**Inline markup** (around single-line words or phrases):
 
-`=` is an alias of `is` (assignment). Equality is `==` or `is equal to`.
+- Emphasis/strong: `*em*`, `_em_`, `**strong**`, `__strong__`
+- Strikethrough: `~~strike~~`
+- Links: `[text](url)` is parsed as `text`
+- Inline HTML tags are skipped (opening, closing, self-closing, with attributes): `span`, `b`, `i`, `em`, `strong`, `mark`, `a`
 
-`True` / `False` are Numbers `1` and `0`. `Not` and `!` negate truthiness.
+**Block constructs** are skipped as comments:
 
-Indexing: `xs at 0`, `item 0 of xs`, `xs[0]`. Filter item is `_`: `Scores filtered-by _ > 15`.
+- `>` blockquote lines
+- Entire fenced code blocks
+- Entire GFM tables
+- `#` lines (comments)
 
-`Break` / `Continue` work in `While`, `For-Every`, and range-for.
+Markup does not pair across lines. It is not interpreted inside double-quoted strings, backtick commands, heredocs, or `{...}` brace blocks. Skipped markup is zero-width in the token stream, preserving original line/column positions.
 
-Scientific numbers: `1.5e2`, `1e-3`.
+### 2.11 Numeric literals and operators
 
-Parse errors **stop the run in files**. The REPL still skips to the next `.` or newline.
-
-A custom verb type (`Client`) matches an Entity whose blueprint is Client, a Dictionary whose `type` is Client, or an entity aliased so the last word is Client (`Call u1 the Current Client`).
-
-Command escapes: `` \` ``, `\\`. Commands may not span lines.
-
-### 2.7 Markdown lists
-
-At the start of line content, `- `, `* `, or `+ ` is a `BULLET` and is ignored as a statement prefix.
-
-A line starting with a number then `.` is a **numbered item**. The number is registered as a goto label (`Jump to the label 1.`).
+Integers, decimals, scientific notation (`1.5e2`, `1e-3`). Symbolic operators have no precedence in Prose expressions: evaluation is left-to-right; use parentheses to group. Equality is `is`, `is equal to`, or `==`; inequality is `is not equal to` or `!=`. `=` is rejected with a hint to use `set ... to ...` for assignment.
 
 ---
 
@@ -151,696 +152,313 @@ A line starting with a number then `.` is a **numbered item**. The number is reg
 
 ### 3.1 Number
 
-Integer and floating-point values. Truthy if non-zero.
+Integer/floating values; truthy if non-zero.
 
-```
-A Number named age exists.
-age is 30.
+```prose
+number named age exists.
+set age to 30.
 ```
 
 ### 3.2 Text
 
-String values. Always written in **double quotes** (`"..."`), never backticks. Escapes: `\"`, `\\`, `\n`, `\t`, `\r`. Truthy if non-empty.
+String values, double quotes only; truthy if non-empty. Interpolation `${name}` where name starts lowercase.
 
+```prose
+text named name exists.
+set name to "Alice".
 ```
-A Text named name exists.
-name is "Alice".
-```
 
-### 3.3 Entity (Object)
+### 3.3 Entity
 
-Instances of a blueprint (class). Created with `A [Blueprint] named [name] exists.` Properties accessed via possessive: `entity's property`.
+Instances of a blueprint; created by any lowercase custom type. Properties use `x's field`, `field of x`, or `x.field`.
 
-```
-A User named alice exists.
-alice's age is 25.
-alice's role is "Administrator".
+```prose
+person named ada exists.
+set ada's age to 36.
+print ada.age.
 ```
 
 ### 3.4 List
 
-Ordered collection. Created explicitly or via `contains`.
+Ordered collection; created explicitly or via `contains`.
 
-```
-A List named staff exists.
+```prose
+list named staff exists.
 staff contains alice, bob, and charlie.
 ```
 
 ### 3.5 Dictionary
 
-Key-value map. Keys are stringified.
+Key-value map; keys stringified. Literal form kept:
 
-```
-A Dictionary named capitals exists.
-Inside capitals, "France" maps to "Paris".
-Print the value for "Japan" inside capitals.
+```prose
+set d to dictionary of type is "user" and name is "Ada".
 ```
 
-A dictionary assigned to a name is registered on the **entity graph** (see 4.32d). Property access (`name of u1`, `u1`'s name) works on both Entity and Dictionary.
+A dictionary assigned to a name is registered on the entity graph. Value lookup uses `dict-get(dict, key)` or `dict get(dict, key)`.
 
 ### 3.6 Null
 
-The value `nothing`. Falsy. Produced by missing lookups that degrade gracefully (some accessors) and by verbs such as `pop` on an empty list.
+`nothing`; falsy.
 
-### 3.7 ShellResult
+### 3.7 Function
 
-Result of running a command as a statement. Fields: `stdout`, `stderr`, `code`. Stringifies to stdout. Truthy iff `code === 0`.
+Functions are first-class values in the shared namespace. A bare function name in value position produces a function value (e.g. `map(scores, double)`). Functions can be native or taught verbs; hyphenated function names do not contain spaces as values (`map(xs, is-divisible-by)`).
 
-A **backtick expression** (capture) yields **Text** (stdout), not ShellResult.
+### 3.8 ShellResult
+
+Result of a statement command: fields `stdout`, `stderr`, `code`; stringifies to stdout; truthy iff exit code 0. A backtick expression yields Text stdout. Failed statement commands raise a runtime error rather than returning a failed result (section 5.8).
 
 ---
 
-## 4. Statements
-
-### 4.1 Variable Declaration
-
-```
-A [Type] [named] [name] exists.
-```
-
-`named` is optional. Also supports implicit declaration via assignment:
-
-```
-x is 42.         # Auto-creates Number
-name is "Alice". # Auto-creates Text
-```
-
-Explicit declarations set the type's default value (`Number` → 0, `Text` → "", etc.). Implicit declarations infer the type from the value.
-
-### 4.2 Assignment
-
-```
-[name] is [expression].
-[entity]'s [property] is [expression].
-```
-
-If the target variable does not exist, it is auto-created with the value's type (implicit declaration).
-
-### 4.3 Print
-
-```
-Print [expression].
-```
-
-Evaluates the expression and writes to stdout.
-
-### 4.4 Mutation
-
-```
-Increase [target] by [expression].
-Lower [target] by [expression].
-Set [target] to [expression].
-```
-
-Arithmetic mutation on numeric values. Supports entity properties: `Lower primary's balance by 600.`
-
-### 4.5 Conditional (If/Otherwise)
-
-```
-If [condition]
-    [statements...]
-Otherwise
-    [statements...]
-```
-
-The `Otherwise` clause is optional. No colon. A single statement may follow on the same line (handy in the REPL):
-
-```
-If x > 5 Print "yes" Otherwise Print "no".
-While n < 3 Increase n by 1.
-```
-
-### 4.6 Loop (While)
-
-```
-While [condition]
-    [statements...]
-```
-
-Limited to 10,000 iterations for safety.
-
-### 4.7 Iteration (For Every)
-
-```
-For Every [variable] in [list]
-    [statements...]
-```
-
-### 4.8 Verb Definition (Function)
-
-Slots are **types**, not parameter names. Inside the body, refer to the argument as `the Type` / `the Type's field`. Interpolation of a slot uses the small-case type name: `${person}`.
-
-```
-To Greet a Person
-    Print "Hello, " followed by the Person.
-
-To Double a Number
-    Result is the Number times 2.
-```
-
-A type is a builtin (`Number`, `Text`, `List`, `Dictionary`) or a Capitalized name of at least two letters (`Person`, `Client`, `Amount`). Dummy names (`N`, `x`, `param`) are a syntax error.
-
-At the call, builtins are checked strictly (`To Double a Number` will not accept Text). A custom type (`Person`, `Client`) accepts an Entity or Dictionary; in the body that value is `the Person` / `the Client`. `Greet "Alice"` is a type error — greet a Person entity, not a string.
-
-Return value via `Result is [expression].`
-
-### 4.9 Verb Call
-
-```
-[VerbName] [arg1] [arg2] ... .
-```
-
-Arguments are evaluated expressions passed to the verb. Role fillers (`using`, `with`, `into`, `from`, `by`, `as`, `to`, `and`) between arguments are skipped.
-
-Optional method form: `[entity].Verb args` (a `DOT` token). Equivalent to `Verb entity args`. Prefer the sentence form `Settle the Current Client.`
-
-A line that is only `end` is a no-op (optional closer after a block).
-
-### 4.10 Label and Goto
-
-```
-Label "name".
-Jump to the label "name".
-```
-
-Unconditional jump to a labeled position. Labels are registered in a first pass before execution.
-
-### 4.11 Dynamic Execution
-
-```
-Execute the text inside [variable].
-```
-
-Treats the variable's text value as Prose source code, lexes, parses, and interprets it dynamically.
-
-### 4.12 Dictionary Operations
-
-```
-Inside [dict], [key] maps to [value].
-```
-
-### 4.13 List Operations
-
-```
-[List] contains [item1], [item2], and [item3].
-```
-
-### 4.14 Query (Declarative Filter)
-
-```
-Find every [Type] in [collection] whose [property] is [value].
-```
-
-Filters a list for entities matching the criteria. Results stored in `query_result_[type]`.
-
-### 4.15 Reactive Watch (Whenever)
-
-```
-Whenever [entity]'s [property] changes
-    [statements...]
-```
-
-Registers a reactive watcher. When the specified entity property is modified, the block executes. Limited to 100 nested watcher invocations to prevent infinite recursion.
-
-### 4.16 Result (Return)
-
-```
-Result is [expression].
-```
-
-Returns a value from a verb. Causes immediate exit from the verb body.
-
-### 4.17 DSL Using Block
-
-```
-Using [verbName] parse { [dslContent] }
-```
-
-Passes the raw text between `{ }` (including newlines and indentation) to the named verb as a Text argument. The verb processes the DSL content. Curly braces within the block are balanced and may be escaped with `\{` and `\}`.
-
-The `{ }` block content is captured as a BRACEBLOCK token without any Prose parsing. This allows embedding arbitrary syntax (Makefiles, regex patterns, configuration formats, etc.) inside Prose code.
-
-### 4.18 Shell Command Execution
-
-Commands are **backticks** (`` `...` ``). Double quotes are only for strings.
-
-```
-`echo hello`.
-Execute the shell command `dir`.
-Execute the command `echo hello`.
-Run the command `echo hello`.
-Run the shell command `echo hello` and pipe to `findstr hello`.
-```
-
-A bare `` `command`. `` runs the command and prints stdout/stderr. English forms do the same. Timeout is 30 seconds (`child_process.spawnSync`).
-
-### 4.19 Shell Output Capture
-
-A backtick expression captures stdout (Unix command substitution):
-
-```
-listing is `ls -la`.
-listing is the output of the shell command `ls -la`.
-```
-
-### 4.20 Arithmetic Expressions
-
-```
-x is 5 plus 3.
-x is 10 minus 4.
-x is 3 times 7.
-x is 20 divided by 4.
-```
-
-Infix arithmetic operators with equal precedence.
-
-### 4.21 Logic Operators
-
-```
-If x is greater than 5 and y is less than 10
-    ...
-
-If a or b
-    ...
-```
-
-Short-circuit evaluation: `and` stops at first false, `or` stops at first true.
-
-### 4.22 Else-If Chains
-
-```
-If condition1
-    ...
-Otherwise If condition2
-    ...
-Otherwise If condition3
-    ...
-Otherwise
-    ...
-```
-
-### 4.23 For-Range Loops
-
-```
-For Every Number from 1 to 10
-    Print _index.
-```
-
-Iterates from the `from` value to the `to` value (inclusive). The loop variable `_index` holds the current value.
-
-### 4.24 File I/O
-
-```
-Read the file [path] into [var].
-Write [expr] to the file [path].
-```
-
-Synchronous file read/write using UTF-8 encoding.
-
-### 4.25 JSON Parsing
-
-```
-the parsed JSON of [expr]
-```
-
-Parses a JSON string into nested Dictionary/List values. Returns DictionaryValue or ListValue.
-
-### 4.26 Try/Catch
-
-```
-Try
-    ...
-Catch the error into err
-    ...
-```
-
-Executes the try block. If any ProseError is thrown, executes the catch block. The error message is bound to `err` (optional).
-
-### 4.27 Pipe Shell Commands
-
-```
-Run the shell command [cmd1] and pipe to [cmd2].
-```
-
-Runs `cmd1 | cmd2` in the OS shell. Both stdout and stderr are printed.
-
-### 4.28 Environment Variables
-
-```
-the environment variable [name]
-```
-
-Returns the value of an OS environment variable as Text. Returns empty string if not set.
-
-### 4.29 HTTP Fetch
-
-```
-the fetched content of the url [url]
-```
-
-Performs an HTTP GET request (via Node subprocess) and returns the response body as Text. Has a 15-second timeout.
-
-### 4.30 Module System (Include)
-
-```
-Include [path].
-```
-
-Loads and executes another Prose file in the current scope. Variables and verbs defined in the included file persist.
-
-### 4.31 String Interpolation
-
-```
-"Hello, ${name}!"
-```
-
-Inside double-quoted strings, `${variable}` is replaced with the variable's string value at runtime. Use `\$` for a literal dollar sign.
-
-### 4.32 String Built-in Verbs
-
-Perl 4 / Tcl-inspired. Call as a sentence or a side-note: `(Uppercase "hello")`.
-
-| Verb | Parameters | Description |
-|------|-----------|-------------|
-| `uppercase` | text | Uppercase text |
-| `lowercase` | text | Lowercase text |
-| `split` | text, delimiter | Split text into a List |
-| `join` | list, delimiter | Join list items with delimiter |
-| `replace` | text, old, new | Replace all occurrences of old with new |
-| `length` | value | Character, list, or dictionary size |
-| `substr` | text, start, count | Substring (Perl `substr`) |
-| `index` | haystack, needle | First index of needle, or -1 |
-| `rindex` | haystack, needle | Last index of needle |
-| `chop` | text | Drop last character |
-| `chomp` | text | Strip trailing newlines |
-| `trim` | text | Strip leading/trailing whitespace |
-| `reverse` | value | Reverse a string or list |
-| `repeat` | text, count | Repeat text N times |
-| `sprintf` | format, ... | `%s` `%d` `%f` `%%` formatting |
-| `chr` | n | Character from code point |
-| `ord` | text | Code point of first character |
-| `startswith` | text, prefix | 1 if prefix matches |
-| `endswith` | text, suffix | 1 if suffix matches |
-| `contains` | haystack, needle | Text / list / dictionary membership |
-
-### 4.32a List Built-in Verbs
-
-Perl 4 array operations. `push` / `pop` / `shift` / `unshift` / `splice` mutate the list.
-
-| Verb | Parameters | Description |
-|------|-----------|-------------|
-| `push` | list, item... | Append items, return new length |
-| `pop` | list | Remove and return last item |
-| `shift` | list | Remove and return first item |
-| `unshift` | list, item... | Prepend items |
-| `sort` | list | Sorted copy (numeric-aware text) |
-| `first` | list | First item |
-| `last` | list | Last item |
-| `unique` | list | Deduplicated copy |
-| `slice` | list, start, end | Copy of a range |
-| `splice` | list, start, count, ... | Remove/insert in place |
-
-### 4.32b Dictionary Built-in Verbs
-
-Perl 4 hash operations.
-
-| Verb | Parameters | Description |
-|------|-----------|-------------|
-| `keys` | dict | List of keys |
-| `values` | dict | List of values |
-| `haskey` | dict, key | 1 if key exists |
-| `deletekey` | dict, key | Remove key, return prior value |
-| `dictsize` | dict | Number of entries |
-| `merge` | dest, src | Copy src entries into dest |
-
-### 4.32c Anaphora and coreference
-
-| Word | Refers to |
-|------|-----------|
-| `it` | Last scalar result, or the current keep/loop item |
-| `it's FIELD` | `FIELD of it` |
-| `there` | Last mentioned file or folder, or the target of `With TARGET then` |
-| `here` | Current working directory |
-| `those` | Last collection, or the list kept by `keep` |
-| `others` | Items a `keep` dropped |
-| `the number`, `the nearest number` | Most recently mentioned number |
-| `the Type` | Most recent entity of that type |
-
-```
-Keep Scores filtered-by _ > 5.
-Print those.
-Print others.
-
-With "notes.txt" then
-    Read the file there into Content.
-```
-
-Markdown bullets (`-`, `*`, `+`) and numbered items (`1. ...`) do not need a closing period. The number becomes a goto label (`Jump to the label 1.`).
-
-### 4.32d Dynamic entity graph
-
-A dictionary assigned to a name is registered as an entity. `the Active Admin` finds the most recent dictionary whose fields include those words (`status` is Active, `role` is Admin, or `type` is Admin). If two equally recent entities match, the script stops with a coreference error.
-
-```
-Set u1 to Dictionary of type is "User" and status is "Active" and role is "Admin" and name is "Alice" and balance is 10.
-Print name of the Active Admin.
-Call the Active Admin the Current Client.
-Set the Current Client's balance to 250.
-Print balance of u1.
-```
-
-`Call it the Current Client.` attaches that phrase to the same entity.
-
-### 4.32e Teaching a verb
-
-`To Settle a Client` names a new command. Every slot is a type. The call must supply a value of that type (`Number`/`Text`/`List`/`Dictionary`, or an Entity/Dictionary whose type/blueprint matches). Inside the body only type references work: `the Client`, `the Client's name`. Interpolation uses the small-case type name: `${client}`.
-
-```
-To Settle a Client
-    Set the Client's balanceDue to 0.
-    Print "Settled " followed by the Client's name.
-
-Settle the Current Client.
-```
-
-More than one type: `To Charge a Client using an Amount`. The filler is a **role**: inside the body `the Amount` and `the using number` are that argument. At the call, `using` / `with` / `into` / `from` / `by` / `as` / `to` / `and` may be written or left out.
-
-`Charge the Current Client using 50.`
-
-### 4.33 Collection Operations (Map, Filter, Sum)
-
-**Map** -- transform every item using a verb:
-```
-doubled is Every item in numbers transformed by Double.
-```
-
-**Filter** -- keep items matching a condition (item bound to `_`):
-```
-big is numbers filtered-by _ > 3.
-```
-
-**Sum** -- numeric total of a list:
-```
-total is the sum of numbers.
-```
-
-### 4.34 Extended Whenever (Variable Watch)
-
-```
-Whenever [variable] changes
-    [statements...]
-```
-
-Works on any variable, not just entity properties. Fires on every assignment.
-
-### 4.35 Timed Blocks
-
-```
-After N seconds
-    [statements...]
-
-Every N seconds
-    [statements...]
-```
-
-`After` executes once after the delay. `Every` repeats up to 100 iterations. Uses OS `sleep`/`timeout` for blocking delay.
-
-### 4.36 File Operations (Extended)
-
-Perl `-X` tests and tcsh-style path builtins.
-
-```
-Delete the file [path].
-Make the directory [path].
-Change directory to [path].
-Copy the file [from] to [to].
-Rename the file [from] to [to].
-Touch the file [path].
-Append [expr] to the file [path].
-files is the list of files in [dir].
-```
-
-| Verb | Perl / tcsh analog | Description |
-|------|-------------------|-------------|
-| `fileexists` | `-e` | Path exists |
-| `isfile` | `-f` | Regular file |
-| `isdir` | `-d` | Directory |
-| `isreadable` | `-r` | Readable |
-| `iswritable` | `-w` | Writable |
-| `isexecutable` | `-x` | Executable |
-| `filesize` | `-s` | Size in bytes, or -1 |
-| `isemptyfile` | `-z` | Size is 0 |
-| `cat` | `cat` | Read file as Text |
-| `touch` | `touch` | Create or update mtime |
-| `mkdir` / `rmdir` | `mkdir` / `rmdir` | Create / remove directory |
-| `unlink` | `unlink` | Delete file |
-| `rename` / `copy` | `rename` / `cp` | Move / copy |
-| `chdir` / `pwd` | `cd` / `pwd` | Change / print working directory |
-| `chmod` | `chmod` | Mode (decimal 755 treated as octal) |
-| `glob` | `glob` / tcsh glob | Expand `*` and `?` |
-| `which` | `which` | Resolve command on PATH |
-| `basename` / `dirname` | same | Path parts |
+## 4. Expressions
+
+### 4.1 Core expression grammar
+
+```text
+expr        := unary (binary-op expr)*       # left-to-right in Prose
+unary       := ("not" | "!" | "-") unary | postfix
+postfix     := primary (index | "." FIELD)*
+primary     := NUMBER | TEXT | "true" | "false"
+             | STRING/INTERPOLATED/HEREDOC/BRACEBLOCK/COMMAND
+             | VARIABLE
+             | CALL
+             | "(" expr ")"                  # grouping only
+             | REFERENCE
+             | DICTIONARY-LITERAL
+             | "item" unary "of" primary
+CALL        := (WORD | HYPHENATED-VERB-PHRASE) "(" [ expr ("," expr)* ] ")"
+index       := "[" expr "]" | "at" unary
+```
+
+- Parentheses are **only grouping and call argument delimiters**. Parenthesized statement side-notes (`(print ...)`) are not part of the language.
+- Call arguments are comma-separated; boundaries are explicit. There are no natural noun-phrase wrapper expressions.
+- Hyphenated verb phrases are matched from declared signatures before `(` for spaced function calls (`parse json(text)`).
+- Property access: `entity's field`, `field of atom-or-grouped-expr`, and `entity.field`.
+- Indexing: `xs[index]`, `xs at index`, `item index of xs`.
+- `not`/`!` are logical negation; `-` unary minus.
+
+### 4.2 Removed wrappers and replacements (normative)
+
+The following old wrapper expressions are removed. Use explicit calls:
+
+| Removed form                        | Replacement                              |
+| ----------------------------------- | ---------------------------------------- |
+| `the fetched content of the url X`  | `fetch(X)`                               |
+| `the parsed json of X`              | `parse-json(X)`                          |
+| `the environment variable X`        | `env(X)`                                 |
+| `the list of files in X`            | `list-files(X)`                          |
+| `the output of the shell command X` | backtick capture `` `X` `` or `shell(X)` |
+| `the value for K inside D`          | `dict-get(D, K)`                         |
+| `the sum of X`                      | `sum(X)`                                 |
+| `every item in X transformed by V`  | `map(X, V)`                              |
+| `X filtered-by condition`           | `filter(X, condition)`                   |
+| `every item in X where condition`   | `filter(X, condition)`                   |
+
+### 4.3 Builtin function calls
+
+- `fetch(url)` — HTTP GET, returns response body Text; requires `http://` or `https://`; timeout 15 s; runs in a Node subprocess.
+- `env(name)` — environment variable value or empty Text.
+- `parse-json(text)` — parses JSON into Dictionary/List/scalars; invalid JSON raises RuntimeError.
+- `list-files(dir)` — List of directory entries as Text.
+- `dict-get(dict, key)` — value or empty Text when missing; works on dictionaries/entities.
+- `shell(command)` — ShellResult (stringifies to stdout); backtick capture returns Text stdout.
+- `sum(list)` — numeric sum.
+- `map(list, fn)` — returns list with `fn` applied to each item; `fn` is a function value.
+- `filter(list, condition)` — returns items where condition is truthy; condition is evaluated per item with `_` bound to the item.
+
+Hyphenated builtins also accept their spaced phrases in call syntax: `parse json(text)`, `dict get(dict, key)`, `list files(dir)`.
+
+### 4.4 Expanded comparators and comparisons
+
+Comparisons are built-in hyphenated verb functions plus user-defined `to is-...` verbs. A two-slot `is-...` verb definition becomes an infix comparator whose spaced phrase comes directly from the hyphenated name:
+
+```prose
+to is-a-multiple-of a number using a number
+    return the number modulo the using number is equal to 0.
+
+if 15 is a multiple of 5
+    print "yes".
+```
+
+Built-in comparator verbs and their phrases:
+
+| Verb name                     | Spaced phrase                 |
+| ----------------------------- | ----------------------------- |
+| `is-greater-than`             | `is greater than`             |
+| `is-less-than`                | `is less than`                |
+| `is-greater-than-or-equal-to` | `is greater than or equal to` |
+| `is-less-than-or-equal-to`    | `is less than or equal to`    |
+| `is-equal-to`                 | `is equal to`                 |
+| `is-not-equal-to`             | `is not equal to`             |
+| `is-divisible-by`             | `is divisible by`             |
+
+Matching is longest declared phrase first. User definitions overwrite built-in signatures by canonical name. Plain equality with a literal right side is also accepted: `x is 5`, `name is "Ada"`, and symbols `==` / `!=`. Comparisons also accept symbolic forms `>`, `<`, `>=`, `<=`, `==`, `!=`. Logical operators are `and`, `or`, `not`. `=` is not assignment and raises a syntax hint. An unknown `is <word> ...` phrase is a parse error suggesting a `to is-...` definition.
+
+### 4.5 Arithmetic and concatenation
+
+`plus`, `minus`, `times`, `divided by`, `modulo`, and symbols `+ - * / %`; `followed by` concatenates text. Prose has no operator precedence; parenthesize to group.
+
+### 4.6 References and anaphora
+
+Reference resolution is isolated in a dedicated reference primitive; references are opaque atoms in expressions and never consume operators or calls:
+
+- `it`, `there`, `here`, `those`, `others`, `_`
+- `the [phrase]` — coreference phrase (e.g. `the active admin`, `the number`, `the third admin`, `the using number`, `the from account`)
+- `the field of x`, `x's field` — property references
+- `the number` resolves to a local `number` slot when in a verb body, otherwise to the last mentioned number.
+- `it` is last scalar/loop/keep value; `those`/`others` are keep results; `there` is last path; `here` is current directory.
+- Phrase matching: a content word matches a field value case-insensitively, or exactly matches entity type, registered alias, or variable name. Ties in generation raise `CoreferenceError`.
 
 ---
 
-## 5. Expressions
+## 5. Statements
 
-### 5.1 Literals
+### 5.1 Assignment and mutation
 
-- Numbers: `42`, `3.14`
-- Text: `"hello"` (double quotes only)
-- Commands: `` `echo hi` `` (expression = capture stdout as Text; statement = run)
-- Heredocs: stored as Text
-- Dictionary literals: `dictionary of type is "User" and name is "Ada"`
-
-### 5.2 Variable Reference and anaphors
-
-```
-[Name]
-it
-there
-here
-those
-others
-the number
-the nearest number
-the Active Admin
-the Client
-the using number
+```prose
+set TARGET to EXPR.
+increase TARGET by EXPR.
+lower TARGET by EXPR.
 ```
 
-See 4.32c. `it's FIELD` is `FIELD of it`.
+`TARGET` is a variable (auto-created if absent), an entity property (`ada's age`, `ada.age`), or an indexed list item (`xs[0]`, `xs at 1`). `is` is equality only.
 
-### 5.3 Property Access
+### 5.2 Declaration
 
-```
-[Entity]'s [property]
-[property] of [entity-or-dict]
-```
-
-Works on Entity and Dictionary. Missing dictionary keys used via `the value for K inside D` return empty text; missing properties via `'s` / `of` raise `NameError`.
-
-### 5.4 Binary Operations
-
-| Operator | Prose Syntax | Description |
-|----------|-------------|-------------|
-| Concatenation | `X followed by Y` | String concatenation |
-| Addition | `X plus Y` | Numeric addition |
-| Subtraction | `X minus Y` | Numeric subtraction |
-| Multiplication | `X times Y` | Numeric multiplication |
-| Division | `X divided by Y` | Numeric division |
-| Greater than | `x is greater than y` | Numeric comparison |
-| Less than | `x is less than y` | Numeric comparison |
-| Greater or equal | `x is greater than or equal to y` | Numeric comparison |
-| Less or equal | `x is less than or equal to y` | Numeric comparison |
-| Equal to | `x is equal to y` | String equality |
-| Not equal to | `x is not equal to y` | String inequality |
-| Logical AND | `X and Y` | Short-circuit logical and |
-| Logical OR | `X or Y` | Short-circuit logical or |
-
-### 5.5 Side-Notes (Command Substitution)
-
-```
-( [statement or expression] )
+```prose
+[A|AN] TYPE [named] NAME exists.
 ```
 
-Parenthesized expressions are evaluated first and their result substituted inline as text. This is Prose's equivalent of `$(...)` in bash or `[...]` in Tcl.
+Article optional; `named` optional. Builtin defaults: number 0, text "", list [], dictionary {}, custom types create entities.
 
-### 5.6 Dictionary Access
+### 5.3 Print and return
 
-```
-the value for [key] inside [dictionary]
-```
-
-Returns the value mapped to the key. Returns empty text if not found.
-
-### 5.7 Keep expression
-
-```
-keep [list] where [condition]
+```prose
+print EXPR.                 # print value
+print.                      # print `it`
+print A and B.              # multiple values joined by space
+return EXPR.                # return from verb
 ```
 
-Same as the `Keep` statement. Binds `_`, fills `those` / `others`.
+### 5.4 Verb definitions and role labels
+
+```prose
+to VERB [a TYPE] [ROLE a TYPE]...
+    BODY
+```
+
+- First slot is positional and has no role label.
+- Every later slot requires a distinct role word from `using`, `with`, `into`, `from`, `by`, `as`, `to`, `at`, `on`.
+- A role name is part of the signature; slots are matched by declared role.
+- Inside the body, parameters are accessible by type (`the number`, `the client`) and by role (`the using number`, `the from account`, `the to account`). A verb may only use a type/role in its signature.
+- Forward references to verbs are supported by a parse-time signature pre-pass.
+
+Command-style calls use the positional first expression, then declared role clauses in any order:
+
+```prose
+charge the current client using 50.
+transfer 50 from checking to savings.
+transfer 50 to savings from checking.
+```
+
+- Every declared role must be supplied exactly once for user-defined verbs.
+- Unknown, missing, duplicate, or wrong roles are parse-time errors.
+- Role words are reserved and cannot be variable names.
+- Function-call syntax `verb(a1, a2, ...)` passes arguments positionally and is unambiguous in expressions/statements.
+
+```prose
+to transfer a number from a number to a number
+    print the from number.
+    print the to number.
+```
+
+### 5.5 Hyphenated verb phrase calls
+
+- All declared hyphenated user verbs and built-in hyphenated functions are collected in the parse-time phrase table.
+- Longest matching phrase wins; overlapping names require the hyphenated canonical spelling to disambiguate.
+- `is-...` two-slot verbs are used infix: `left is phrase right`.
+- Other user verbs and hyphenated built-ins are used as prefix command calls (user verbs) or spaced function calls (`name phrase(args)`).
+- Function values still use the canonical hyphenated name (`map(xs, is-divisible-by)`).
+- Unknown spaced phrases are not guessed; the parser requires a declaration.
+
+### 5.6 Conditionals and loops
+
+```prose
+if COND
+    ...
+otherwise if COND
+    ...
+otherwise
+    ...
+
+while COND
+    ...
+
+for every NAME in LIST
+    ...
+
+for every TYPE from FROM to TO
+    ...
+```
+
+`break`/`continue` work in loops. Same-line single-statement blocks are allowed (`if x > 5 print "yes" otherwise print "no"`).
+
+### 5.7 Labels and jumps
+
+```prose
+label "name".
+jump to the label "name".
+```
+
+`jump` targets top-level labels only.
+
+### 5.8 Collections and queries
+
+```prose
+dictionary named d exists.
+inside d, "key" maps to "value".
+list named xs exists.
+xs contains 1, 2, and 3.
+find every TYPE in LIST whose FIELD is EXPR.
+```
+
+Query result stored in `query_result_TYPE`.
+
+### 5.9 Verb/function calls, errors, and special statements
+
+- Function-call syntax: `name(arg1, arg2)` as an expression or expression statement; spaced hyphenated phrases are allowed too (`transfer money(5, 1, 2)`).
+- Command style for declared user verbs: `greet ada.`, `charge client using 50.`, and spaced hyphenated phrases (`transfer money 5 from 1 to 2.`).
+- `then` / `|` threading threads the left value as the first argument: `split("a/b", "/") then uppercase().` or `"hello" | uppercase()`.
+- `call TARGET the ALIAS PHRASE.` registers an alias and binds it as a variable.
+- `keep SOURCE where CONDITION.` splits into `those`/`others`.
+- `with TARGET then ...` sets `there` for a block.
+- `include "file.prose".` executes another file in current scope.
+- `try ... catch ...` handles Prose errors. Both indented and same-line forms are valid:
+  - `try` body on the same line ends at `catch` or `and catch`.
+  - `try execute the shell command \`no-such-command\` and catch the error into err print "Caught: ${err}".`
+  - `try print missing catch the error into err print "Caught: ${err}".`
+- `execute the text inside var.` dynamically lexes/parses/runs Prose.
+- `using VERB parse { raw }` passes raw brace block to a verb.
+- `whenever ENTITY changes ...`, `whenever VAR changes ...`, `after N seconds ...`, `every N seconds ...`.
+- File verbs: `read the file P into V.`, `write E to the file P.`, `append E to the file P.`, `delete the file P.`, `make the directory P.`, `change directory to P.`, `copy the file A to B.`, `rename the file A to B.`, `touch the file P.`
+- Shell verbs: `execute the shell command C.`, `run the shell command C.`, `run the shell command C and pipe to D.`, `` `cmd`. ``
+- A shell statement (`execute`, `run`, or pipe form) that exits non-zero raises `RuntimeError` with the normalized stderr/stdout detail (or exit code). Successful commands print stdout/stderr as before. Backtick capture expressions return stdout Text without throwing.
+
+### 5.10 Single namespace
+
+Functions and variables share one namespace. A name cannot be both a variable and a function in the same scope (`"X" is already a function/variable`). Name lookup checks the current/outer variable then function values; bare function names in value position produce FunctionValue, so `map(scores, double)` works without `&`. Built-in comparator and collection names occupy that same namespace.
 
 ---
 
 ## 6. Runtime Semantics
 
-### 6.1 Everything is a String
-
-Internally, all values can be converted to their string representation. This enables:
-- Dynamic code execution via `Execute the text inside X.`
-- String concatenation with `followed by`
-- Seamless mixing of types in output
-
-### 6.2 Scope
-
-Variables use lexical scoping. Each verb execution creates a child scope. Variable lookup walks the scope chain upward.
-
-### 6.3 Truthiness
-
-- `Number`: non-zero → true
-- `Text`: non-empty → true
-- `List`: non-empty → true
-- `Dictionary`: non-empty → true
-- `Entity`: always true
-- `ShellResult`: exit code 0 → true
-- `Null`/nothing: false
-
-### 6.4 Reactive Execution
-
-Whenever watchers fire synchronously when an entity property **or** watched variable changes. Watchers execute in a child interpreter that shares the output buffer. Watcher recursion is limited to 100 levels.
-
-### 6.5 Discourse (anaphora)
-
-The **root** environment owns a `DiscourseState`:
-
-| Slot | Updated when | Read by |
-|------|----------------|---------|
-| `it` | Last Number, Text, Entity, or Dictionary result; loop/keep item while iterating | `it`, `it's FIELD` |
-| `lastNumber` | A Number is evaluated or assigned | `the number`, `the nearest number` |
-| `those` | A List is mentioned, or `keep` succeeds | `those` |
-| `others` | `keep` drops items | `others` |
-| `there` | File/dir operations; `With TARGET then` | `there` |
-| `here` | (not stored; always `process.cwd()`) | `here` |
-| entity graph | Dictionary or Entity assigned/registered | `the Active Admin`, aliases from `Call` |
-
-Phrase match: every content word in `the W1 W2 …` must equal (case-insensitive) a field **value**, the entity `type`, a registered alias, or the variable name. Among matches, the highest generation wins. Two matches with the same generation → `CoreferenceError`.
-
-`Call TARGET the Alias Phrase` adds that phrase as an alias and binds it as a variable.
-
-Typed verb slots bind `the Type`, optional `the role`, and `the role number` / `the role Type` in the verb scope, and register the argument on the entity graph.
-
-### 6.6 Limits (reference implementation)
-
-| Limit | Value |
-|-------|--------|
-| `While` iterations | 10,000 |
-| `Every` iterations | 100 |
-| Whenever nesting | 100 |
-| Shell command timeout | 30 s |
-| HTTP fetch timeout | 15 s |
-| Division by zero | `RuntimeError` |
+- **Values**: numbers, text, entities, lists, dictionaries, null, function, shell result.
+- **Stringification**: all values render as text; interpolation and `+`/`followed by` use string forms.
+- **Scoping**: lexical scope chain; verb executions create child scopes; assignment updates captured variables; variables/functions cannot collide in a scope.
+- **Truthiness**: number non-zero; text non-empty; list/dict non-empty; entity/function always true; shell result exit code 0; null false.
+- **Reactive**: `whenever` fires synchronously on actual value changes in entity properties, dictionaries, or variables; recursion limited to 100.
+- **Limits**: while loop 10,000 iterations; `every` 100; watcher nesting 100; execution steps 1,000,000 per run; shell timeout 30 s; fetch timeout 15 s; division by zero RuntimeError.
 
 ---
 
@@ -848,13 +466,17 @@ Typed verb slots bind `the Type`, optional `the role`, and `the role number` / `
 
 ### 7.1 Pipeline
 
-```
-Source Text → Lexer → Tokens → Parser → AST → Interpreter → Output
+```text
+.prose source (raw retained)
+  -> Lexer (skips decorative markdown/HTML; block comments)
+  -> Tokens
+  -> Parser (signature/phrase pre-pass + AST)
+  -> Interpreter -> Output
 ```
 
 ### 7.2 Component Diagram
 
-```
+```text
 ┌──────────────────────────────────────────────┐
 │                  src/index.js                 │
 │              (Entry point / CLI)              │
@@ -871,18 +493,18 @@ Source Text → Lexer → Tokens → Parser → AST → Interpreter → Output
        └──────────┬──────────────┘
                   ▼
 ┌──────────────────────────────────────────────┐
-│              lexer/Lexer.js                   │
-│         Source text → Token stream            │
+│       lexer/Lexer.js + lexer/Markdown.js      │
+│  Source text -> skip GFM/HTML -> Token stream │
 └──────────────────┬───────────────────────────┘
                    ▼
 ┌──────────────────────────────────────────────┐
-│              parser/Parser.js                 │
-│       Token stream → AST (Program)            │
+│  parser/Parser.js (signature + phrase pre-pass)│
+│       Token stream -> AST (Program)           │
 └──────────────────┬───────────────────────────┘
                    ▼
 ┌──────────────────────────────────────────────┐
 │          interpreter/Interpreter.js           │
-│        AST → Execution → Output               │
+│        AST -> Execution -> Output             │
 └──────────────────┬───────────────────────────┘
                    │
           ┌────────┴────────┐
@@ -896,132 +518,204 @@ Source Text → Lexer → Tokens → Parser → AST → Interpreter → Output
 
 ### 7.3 Key Design Decisions
 
-1. **Core zero-dependency**: Core interpreter uses only Node.js built-in modules
-2. **Shell UI dependencies**: REPL uses chalk, boxen, ora, figlet, gradient-string for modern terminal look
-3. **ES modules**: Modern `import`/`export` syntax
-4. **Recursive descent with pattern matching**: Parser tries sentence patterns in order
-5. **Python-style indentation**: INDENT/DEDENT tokens generated by lexer
-6. **Exception-based control flow**: `ReturnSignal` for verb returns, `GotoSignal` for jumps
-7. **Synchronous execution model**: No async/await in the core interpreter
+1. Core interpreter is zero-dependency (Node builtins only); REPL UI deps are shell-only.
+2. Recursive-descent parser with statement pattern matching and error recovery (REPL only).
+3. Python-style indentation via lexer INDENT/DEDENT.
+4. One language surface; hyphenated verb names expand to spaced phrases through the parse-time signature table.
+5. Parser pre-pass collects verb signatures (name, slots, roles) for forward calls and role validation, then builds the hyphenated phrase table.
+6. Calls and grouping are explicit; no natural noun-phrase wrappers.
+7. Functions and variables share one namespace; function values are first-class.
+8. Markdown is parser-level decoration only; raw source is never rewritten.
+9. Runtime state (cwd, step budget, discourse) lives on root Environment/discourse, not process globals.
+10. Failed shell command statements throw Prose errors so `try`/`catch` handles them uniformly with other runtime errors.
 
 ---
 
 ## 8. Error Handling
 
-| Error Type | Description |
-|-----------|-------------|
-| `SyntaxError` | Invalid token or syntax during parsing |
-| `RuntimeError` | Error during program execution |
-| `NameError` | Undefined variable or verb |
-| `TypeError` | Type mismatch (e.g., treating non-entity as entity) |
-| `CoreferenceError` | Anaphor or phrase has no unique referent (`it` with no prior scalar; two equally recent `the Active Admin` matches) |
+| Error Type         | Description                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `SyntaxError`      | Invalid syntax, unknown/missing role, capitalized keyword, reserved role as variable, unknown comparator phrase |
+| `RuntimeError`     | Execution error (division by zero, failed fetch, failed shell command, limits)                                  |
+| `NameError`        | Undefined variable/verb, property/dictionary missing, namespace collision                                       |
+| `TypeError`        | Slot type mismatch or invalid operation target                                                                  |
+| `CoreferenceError` | Missing or ambiguous reference phrase                                                                           |
 
-Errors include line and column information for debugging.
-
-The parser includes error recovery (REPL only): if a statement cannot be parsed, it skips to the next period or newline and continues.
+Errors carry line/column. In file mode a parse error aborts. In REPL recover mode the parser skips to the next period/newline and continues. Committed errors (capitalized keywords, reserved role names, signature/role validation, unknown comparator phrases) always abort the current parse.
 
 ---
 
 ## 9. Limitations
 
-1. **No user-defined type/blueprint bodies**: `A User named alice exists` is nominal; fields are ad hoc
-2. **No first-class boolean type**: Comparisons yield Number 1 or 0
-3. **Goto**: Labels are registered on the top-level statement list only. `Jump` inside a verb or indented block cannot target an inner label
-4. **Map stringifies**: `Every item in L transformed by V` passes each item as Text to the verb
-5. **Parser recovery**: Unparsed statements skip to the next `.` and continue; programs with syntax errors may still run in part
-6. **Single-threaded**: No concurrency
-7. **HTTP fetch via subprocess**: Requires `node` on PATH; 15 s timeout
-8. **`Every`**: Caps at 100 iterations
-9. **Verb execution**: A nested `Interpreter` is created per call (builtins are re-registered on the child env)
+1. **No user-defined type/blueprint bodies**: custom types are nominal; fields are ad hoc.
+2. **No first-class boolean type**: comparisons yield Number 1/0.
+3. **Goto**: labels/jumps are top-level only.
+4. **Parse-time variables**: the pre-pass collects verb signatures and phrase table; variable existence is resolved in lexical runtime scopes (unknown names raise runtime `NameError` unless used as reference phrases).
+5. **Single-threaded**: no concurrency.
+6. **HTTP fetch via subprocess**: requires `node` on PATH; 15 s timeout.
+7. **`every`**: caps at 100 iterations.
+8. **Markdown scope**: decorative, single-line wrappers around words/phrases; blockquotes/fences/tables are comments; literal inside strings/commands/heredocs/braces.
+9. **Legacy syntax removed**: `is` assignment, `=` assignment, `result is`, natural wrappers, parenthesized statement side-notes, `&fn` sigils, and the former compound lowering surface (`age-greater-than`, etc.) are not accepted.
+10. **Verb phrase scope**: only declared hyphenated verb names expand to spaces; variables/properties/types remain single identifiers. Infix expansion requires a two-slot `is-...` verb.
 
 ---
 
 ## 10. Example Program
 
-See `examples/bank_simple.prose` for a complete working example demonstrating dictionaries, entities, heredocs, reactive Whenever blocks, and side-note command substitution.
+```prose
+number named count exists.
+set count to 0.
+
+to double a number
+    return the number * 2.
+
+to is-a-multiple-of a number using a number
+    return the number modulo the using number is equal to 0.
+
+list named scores exists.
+scores contains 1, 2, and 3.
+print map(scores, double).
+print filter(scores, _ > 1).
+if 9 is a multiple of 3
+    print "multiple".
+
+to charge a client using a number
+    print the client's name.
+    print the using number.
+
+person named ada exists.
+set ada's name to "Ada".
+charge ada using 50.
+```
+
+See `examples/` for more.
 
 ---
 
 ## 11. Internal Mechanisms
 
-### 11.1 Goto Implementation
-Goto uses a `GotoSignal` exception. A first pass registers all `Label` positions. During execution, `Jump` throws `GotoSignal(labelName)`. The interpreter's main loop catches it, looks up the label's statement index, and repositions the program counter. This means Goto only works at the top level of a program, not inside nested verb bodies.
+### 11.1 Verb signature and phrase pre-pass
 
-### 11.2 Verb Return
-Verb definitions use `ReturnSignal`. When `Result is x.` executes inside a verb, it throws `ReturnSignal(value)`. The verb caller catches this and returns the value. At the top level, `ReturnSignal` is also caught but the value is simply captured (the program does not terminate — only statements inside verbs exit early via `Result`).
+`collectVerbSignatures(tokens)` scans tokens for statement-start `to` headers, collecting slot types and role labels. `collectVerbPhrases(signatures)` merges user-defined hyphenated verb names with `BUILTIN_HYPHEN_VERB_SIGNATURES` (`parse-json`, `list-files`, `dict-get`, and comparator verbs), splits each canonical name on `-` into phrase words, and sorts longest phrases first. `Parser` keeps `callPhrases` (spaced expression calls), `commandPhrases` (spaced command calls from user definitions), and `infixPhrases` (`is-...` verbs with arity 2). `matchVerbPhrase` performs greedy token matching without consuming tokens until the caller commits.
 
-### 11.3 Reactive Watchers
-`Whenever` blocks register `ReactiveWatcher` objects in the Environment. When an entity property or variable is modified (via assignment or mutation), watchers are fired synchronously. Watchers execute in a child interpreter sharing the output buffer. Recursion is limited to 100 nested invocations to prevent infinite loops.
+### 11.2 Single namespace runtime
 
-### 11.4 Implicit Declaration
-When `x is 42.` is executed and `x` does not exist, the interpreter auto-creates the variable with the value's type (NumberValue, TextValue, ListValue, etc.). Explicit declarations (`A Number x exists.`) set the type's default value (Number → 0, Text → "", etc.).
+Variables and function definitions are checked for collisions in each Environment scope. Bare function names evaluate to `FunctionValue(name, def)`; `map` applies function values through `applyVerb`. Native builtins are registered once on the root environment, including the comparator verbs (`is-greater-than`, ..., `is-divisible-by`). A user `to is-divisible-by ...` definition replaces the built-in comparator of the same canonical name in the environment.
 
-### 11.5 Parser Error Recovery
-If a statement cannot be parsed (no pattern matches) and recovery is on, the parser skips tokens until the next period or newline and continues. File mode does not recover.
+### 11.3 Role binding
 
-### 11.6 Side-Note Evaluation
-Parenthesized expressions `( ... )` are parsed by `parseInlineStatement`, which first tries verb call, then print, then assignment, then falls back to expression parsing. The result is wrapped in a `CallExpr('__paren__', ...)` which the interpreter evaluates and converts to text.
+At verb execution, each slot binds in the child scope under its type name (first occurrence), role name, and `role type` composition (`using number`, `from account`). `the role type` references resolve through the dedicated phrase parser; `the type` resolves the unique/first slot of that type.
 
-### 11.7 String Interpolation Internals
-The lexer's `_readString` detects `${var}` inside double-quoted strings and produces an `INTERPOLATED` token containing a JSON array of segments: `[{t:'text',v:'...'}, {t:'var',n:'name'}, ...]`. The interpreter resolves variable references at evaluation time. Interpolated names must start with a lowercase letter.
+### 11.4 Markdown ignoring
+
+`lexer/Markdown.js` computes inline markup ranges per line and block detection helpers. `Lexer` skips ranges without emitting tokens, preserving columns; `_skipMarkdownBlockLine` skips blockquote/fence/table/comment lines before indentation processing. Strings, commands, heredocs, and braces are handled by their own readers and remain literal.
+
+### 11.5 Expression grouping, calls, and comparisons
+
+`_parsePrimary` recognizes literals, variables, calls, grouping `(expr)`, indexing/property access, dictionary literal, and reference primitives. Spaced calls are matched before `(` against `callPhrases` and build a `CallExpr` with the canonical verb name. `filter` is parsed specially so its condition is evaluated per item with `_`; other calls evaluate arguments normally and look up a verb/function value. In `_parseBinaryOp`, `is` handles either literal equality (number/text/command/grouping) or longest `infixPhrases` match, building `InfixVerbExpr`; evaluation calls the canonical verb with `[left, right]`. `then`/`|` threading prepends the left value as the first argument.
+
+### 11.6 Try/catch and shell failure signals
+
+`TryStmt` catches execution errors from its try block, binds the formatted error text to the optional error variable, and executes the catch block in a child scope. `parseTry` accepts both indented blocks and same-line statements; `_isCatchBoundary()` in the token stream treats `catch` and `and catch` as statement/expression terminators so a same-line try body ends cleanly. `execShellStmt` and `execPipeShell` raise `RuntimeError` when a command result has a non-zero exit code; the message uses normalized stderr/stdout or the exit code. Backtick capture expressions remain non-throwing.
+
+### 11.7 Control signals
+
+`ReturnSignal` handles `return`; `GotoSignal` handles top-level jumps; `BreakSignal`/`ContinueSignal` handle loops. `try`/`catch` catches Prose errors and binds the formatted message to the optional error variable.
+
+### 11.8 Parser recover mode
+
+In file mode a parse error aborts. In REPL recover mode the parser skips to the next period/newline and continues. Committed errors (capitalized keywords, reserved role names, signature/role validation, unknown comparator phrases) always abort the current parse.
 
 ---
 
 ## 12. Project Structure
 
-```
+```text
 prose/
 ├── src/
 │   ├── index.js              CLI entry point (REPL or file)
 │   ├── core/
-│   │   ├── Value.js          Runtime value types (Number, Text, Entity, List, Dictionary, Null, ShellResult)
-│   │   ├── Environment.js    Scope chain, verb/label/watcher registries
+│   │   ├── Value.js          Values: number, text, entity, list, dictionary, null, function, shell result
+│   │   ├── Environment.js    Lexical scopes, single namespace collision checks
 │   │   ├── Errors.js         SyntaxError, RuntimeError, NameError, TypeError, CoreferenceError
 │   │   ├── Discourse.js      Anaphora and entity-graph state
+│   │   ├── Vocabulary.js     Shared grammar words, built-in hyphenated verb manifest, role fillers, types
 │   │   └── Logger.js         Structured console logger
 │   ├── lexer/
-│   │   ├── Token.js          Token type constants and Token class
-│   │   └── Lexer.js          Indentation-aware tokenizer (Python-style INDENT/DEDENT)
+│   │   ├── Token.js          Token types and helpers
+│   │   ├── Markdown.js       Decorative GFM/HTML block and inline detection
+│   │   └── Lexer.js          Indentation-aware tokenizer that skips markdown
 │   ├── parser/
-│   │   ├── AST.js            All AST node classes (40+ statement and expression types)
-│   │   └── Parser.js         Pattern-matching recursive descent parser
+│   │   ├── AST.js            AST node classes
+│   │   ├── Tokens.js         Token stream primitives
+│   │   ├── StatementLoop.js  Parse loop and block consumption
+│   │   ├── ExpressionCore.js Binary chain, calls, grouping, primary expressions
+│   │   ├── Expressions.js    Unary/postfix parsing
+│   │   ├── Phrases.js        Reference phrase parsing
+│   │   ├── VerbDefinitions.js Verb headers, positional/role slots
+│   │   ├── VerbCalls.js      Signature pre-pass, phrase table, command/role calls
+│   │   ├── Inline.js         Parenthesized grouping / expression statement helpers
+│   │   ├── Conditionals.js   if/otherwise/while headers
+│   │   ├── Control.js        loops, watchers, timed headers
+│   │   ├── FileForms.js      file/directory statements
+│   │   ├── ShellForms.js     shell command statements
+│   │   ├── MiscForms.js      alias, keep, with, using, include, try, execute
+│   │   ├── CollectionForms.js dictionary/list/query statements
+│   │   ├── StateForms.js     declarations, assignment (set), mutation
+│   │   ├── Output.js         print and return
+│   │   ├── SimpleStatements.js numbered items, break/continue, end, label, jump, bare command
+│   │   └── Parser.js         Parser entry class (signature/phrase pre-pass)
 │   ├── interpreter/
-│   │   ├── Builtins.js       Native verbs (string, list, dict, file tests, shell)
-│   │   └── Interpreter.js    Tree-walking evaluator with Goto, Whenever, Try/Catch, shell, file I/O
-│   └── shell/
-│       ├── Terminal.js       UI utilities (chalk, boxen, ora, figlet, gradient-string)
-│       └── Shell.js          Interactive REPL and file runner
-├── examples/                 Example .prose programs (9 files)
-├── test/                     Test suite (Node.js native test runner)
-├── dist/                     Build output (prose.exe via Bun compile)
-├── package.json              v2.0.0, dependencies, scripts
-├── README.md                 End-user documentation
-├── SPEC.md                   This specification
-├── TUTORIAL.md               Full language tutorial
-└── TODO.md                   Known issues and future work
+│   │   ├── Interpreter.js    Tree-walking evaluator
+│   │   ├── State.js          declarations, set mutation, queries, print, try/catch
+│   │   ├── Verbs.js          verb lookup/application, role binding, function/infix calls
+│   │   ├── Builtins.js       native verbs including fetch/env/parse-json/list-files/dict-get/sum/map and comparators
+│   │   ├── Collections.js    filter/keep evaluation
+│   │   ├── Expressions.js    JSON/env/fetch helpers
+│   │   ├── Access.js         property/index/dictionary access
+│   │   ├── Names.js          variable/function value/reference resolution
+│   │   ├── Literals.js       literals and interpolation
+│   │   ├── Operators.js      binary/logical/unary semantics
+│   │   ├── Calls.js          call expression evaluation
+│   │   ├── Control.js        conditionals/loops
+│   │   ├── Program.js        labels, jumps, dynamic execution, DSL blocks, includes
+│   │   ├── FileOps.js        file/directory operations
+│   │   ├── ShellOps.js       OS shell commands and failure errors
+│   │   ├── Reactive.js       watchers and timed blocks
+│   │   ├── DiscourseOps.js   keep/alias/with
+│   │   └── Signals.js        goto/return/break/continue signals
+│   ├── shell/
+│   │   ├── Terminal.js       REPL UI/completion (lowercase keywords)
+│   │   └── Shell.js          REPL and file runner
+│   └── version.js
+├── examples/                 Example .prose programs
+├── test/                     Tests (basic, language, markdown, redesign, verb phrases, regressions)
+├── package.json
+├── README.md
+├── SPEC.md
+├── TUTORIAL.md
+└── TODO.md
 ```
 
 ---
 
-## 13. Build & Run
+## 13. Build and Run
 
-### Development
 ```bash
-npm install          # Install TUI dependencies
-node src/index.js                         # Interactive REPL
-node src/index.js examples/hello.prose   # Run a script
-npm test             # Run the test suite
+npm install
+node src/index.js
+node src/index.js examples/hello.prose
+npm test
+npm run lint
+npm run format
+npm run fuzz
 ```
 
-The REPL runs one statement per line. Periods are optional. Same-line bodies are allowed: `If x > 5 Print "yes"`. Do not write a colon after `If` / `While` / `To`.
+Standalone executable:
 
-### Standalone Executable
 ```bash
-npm run build        # Requires Bun: creates dist/prose.exe
+npm run build        # Bun compile -> dist/prose.exe
 ./dist/prose.exe examples/hello.prose
 ```
 
-### Dependencies
-- **Runtime (REPL only):** chalk, boxen, ora, figlet, gradient-string
-- **Core interpreter:** Zero external dependencies (Node.js built-ins only)
-- **Build:** Bun ≥1.0 (for `bun build --compile`)
+The REPL runs one statement per line, periods optional. Decorative markdown in REPL input is ignored by the parser while the typed source remains visible as entered.

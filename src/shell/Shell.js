@@ -14,17 +14,21 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import * as readline from 'node:readline';
 import { Lexer } from '../lexer/Lexer.js';
 import { Parser } from '../parser/Parser.js';
 import { Interpreter } from '../interpreter/Interpreter.js';
 import { Environment } from '../core/Environment.js';
 import { ProseError } from '../core/Errors.js';
 import {
-  showBanner, makePrompt,
-  printSuccess, printInfo, printWarning, printError,
-  printDivider, printBox, createSpinner,
-  createReadline, showSourceContext,
+  showBanner,
+  makePrompt,
+  printSuccess,
+  printError,
+  printDivider,
+  printBox,
+  createSpinner,
+  createReadline,
+  showSourceContext,
 } from './Terminal.js';
 import chalk from 'chalk';
 
@@ -84,11 +88,17 @@ export class Shell {
     this._setMainPrompt();
   }
 
+  /**
+   * run a Prose file in this shell and print its output.
+   * Throws on failure; the caller decides whether to exit. A Prose error
+   * carries the source text as `err.proseSource` for context printing.
+   * @param {string} filePath
+   * @returns {Promise<string>} interpreter output
+   */
   async runFile(filePath) {
     const resolved = path.resolve(filePath);
     if (!fs.existsSync(resolved)) {
-      console.error(chalk.red(`Error: File not found: ${resolved}`));
-      process.exit(1);
+      throw new Error(`File not found: ${resolved}`);
     }
 
     displayFileHeader(resolved);
@@ -116,10 +126,11 @@ export class Shell {
       }
       printDivider();
       printSuccess('Done');
+      return result.output;
     } catch (e) {
       if (spinner) spinner.stop();
-      this._printError(e, source);
-      process.exit(1);
+      e.proseSource = source;
+      throw e;
     }
   }
 
@@ -176,7 +187,7 @@ export class Shell {
   }
 
   async _executeCode(code) {
-    // Trim leading/trailing blank lines but preserve internal structure
+    // trim leading/trailing blank lines but preserve internal structure
     code = code.replace(/^\n+/, '').replace(/\n+$/, '\n');
 
     if (!code.trim()) return;
@@ -214,7 +225,9 @@ export class Shell {
     const args = parts.slice(1);
 
     switch (cmd) {
-      case '.help':    this._cmdHelp(); break;
+      case '.help':
+        this._cmdHelp();
+        break;
       case '.exit':
       case '.quit':
       case '.q':
@@ -222,20 +235,43 @@ export class Shell {
         this.rl = null;
         break;
       case '.run':
-      case '.r':       await this._cmdRun(args); break;
+      case '.r':
+        await this._cmdRun(args);
+        break;
       case '.load':
-      case '.l':       await this._cmdLoad(args); break;
+      case '.l':
+        await this._cmdLoad(args);
+        break;
       case '.clear':
-      case '.cls':     console.clear(); showBanner(); break;
+      case '.cls':
+        console.clear();
+        showBanner();
+        break;
       case '.vars':
-      case '.v':       this._cmdShowVars(); break;
-      case '.verbs':   this._cmdShowVerbs(); break;
-      case '.reset':   this._cmdReset(); break;
-      case '.color':   this._cmdColor(); break;
-      case '.echo':    console.log(args.join(' ')); break;
-      case '.pwd':     console.log('  ' + this.workDir); break;
-      case '.env':     this._cmdShowEnv(); break;
-      case '.stats':   this._cmdStats(); break;
+      case '.v':
+        this._cmdShowVars();
+        break;
+      case '.verbs':
+        this._cmdShowVerbs();
+        break;
+      case '.reset':
+        this._cmdReset();
+        break;
+      case '.color':
+        this._cmdColor();
+        break;
+      case '.echo':
+        console.log(args.join(' '));
+        break;
+      case '.pwd':
+        console.log('  ' + this.workDir);
+        break;
+      case '.env':
+        this._cmdShowEnv();
+        break;
+      case '.stats':
+        this._cmdStats();
+        break;
       default:
         console.log(chalk.yellow(`  Unknown: ${cmd}. Type .help for commands.`));
     }
@@ -262,7 +298,7 @@ export class Shell {
       `${chalk.bold.cyan('Tips')}`,
       '',
       `• One statement per line; periods are optional`,
-      `• Same-line blocks: ${chalk.yellow('If x > 5 Print "yes" Otherwise Print "no"')}`,
+      `• Same-line blocks: ${chalk.yellow('if x > 5 print "yes" otherwise print "no"')}`,
       `• ${chalk.yellow('Tab')} completes keywords`,
       `• Variables defined in the REPL persist between lines`,
     ].join('\n');
@@ -384,7 +420,7 @@ export class Shell {
       `${chalk.dim('Variables:')}   ${this.env.variables.size}`,
       `${chalk.dim('Verbs:')}       ${this.env.verbs.size}`,
       `${chalk.dim('Watchers:')}    ${this.env.watchers.length}`,
-      `${chalk.dim('Labels:')}      ${this.env.labels.size}`,
+      `${chalk.dim('Labels:')}      ${this.interpreter.labelMap.size}`,
     ].join('\n');
     printBox(info, 'Session');
   }
@@ -406,7 +442,7 @@ export class Shell {
 
   _setMainPrompt() {
     if (!this.rl) return;
-    this.rl.setPrompt(makePrompt());
+    this.rl.setPrompt(makePrompt(this.env.getCwd()));
     this.rl.prompt();
   }
 

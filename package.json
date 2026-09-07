@@ -1,7 +1,8 @@
 {
   "name": "prose",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Prose programming language — code that reads like English",
+  "author": "Xyzzy Apps <xyzzyapps@gmail.com>",
   "main": "src/index.js",
   "bin": {
     "prose": "./src/index.js"
@@ -11,7 +12,13 @@
     "start": "node src/index.js",
     "run": "node src/index.js --run",
     "build": "bun build --compile src/index.js --outfile dist/prose.exe",
-    "test": "node --test test/test_*.js"
+    "test": "node --test test/test_*.js",
+    "test:coverage": "node --test --experimental-test-coverage test/test_*.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "fuzz": "node scripts/fuzz.mjs",
+    "playground": "node scripts/playground.mjs"
   },
   "keywords": [
     "prose",
@@ -20,12 +27,36 @@
     "shell",
     "english-like"
   ],
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xyzzyapps/prose"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "src",
+    "examples",
+    "README.md",
+    "TUTORIAL.md",
+    "SPEC.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
   "dependencies": {
     "boxen": "^8.0.1",
     "chalk": "^5.6.2",
     "figlet": "^1.11.2",
     "gradient-string": "^3.0.0",
     "ora": "^9.4.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
   }
 }

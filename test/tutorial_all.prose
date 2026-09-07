@@ -2,91 +2,91 @@
 # ==========================================
 
 # --- 1. Variables & Math ---
-name is "Alice".
-age is 30.
-Print "${name} is ${age} years old".
+set name to "Alice".
+set age to 30.
+print "${name} is ${age} years old".
 
-total is 100 plus 50.
-tax is total times 20 divided by 100.
-Print "Total: ${total}, Tax: ${tax}".
+set total to 100 plus 50.
+set tax to total times 20 divided by 100.
+print "Total: ${total}, Tax: ${tax}".
 
-Increase total by 1.
-Print "After increase: ${total}".
+increase total by 1.
+print "After increase: ${total}".
 
 # --- 2. Conditionals ---
-score is 85.
-If score is greater than or equal to 90
-    Print "Grade: A".
-Otherwise If score is greater than or equal to 80
-    Print "Grade: B".
-Otherwise If score is greater than or equal to 70
-    Print "Grade: C".
-Otherwise
-    Print "Grade: F".
+set score to 85.
+if score is greater than or equal to 90
+    print "Grade: A".
+otherwise if score is greater than or equal to 80
+    print "Grade: B".
+otherwise if score is greater than or equal to 70
+    print "Grade: C".
+otherwise
+    print "Grade: F".
 
-If age is greater than 18 and score is greater than 60
-    Print "Passed".
+if age is greater than 18 and score is greater than 60
+    print "Passed".
 
-If score is equal to 85
-    Print "Score is exactly 85".
+if score is equal to 85
+    print "Score is exactly 85".
 
 # --- 3. Loops ---
-Print "Counting 1 to 5:".
-For Every Number from 1 to 5
-    Print _index.
+print "Counting 1 to 5:".
+for every number from 1 to 5
+    print _index.
 
-counter is 1.
-While counter is less than 3
-    Print "While: ${counter}".
-    Increase counter by 1.
+set counter to 1.
+while counter is less than 3
+    print "While: ${counter}".
+    increase counter by 1.
 
 # --- 4. Lists (Map, Filter, Sum) ---
-A List nums exists.
+a list nums exists.
 nums contains 10, 20, 30, 40, and 50.
 
-To Double a Number
-    Result is the Number times 2.
+to double a number
+    return the number times 2.
 
-doubled is nums transformed-by Double.
-Print "Doubled: " followed by doubled.
+set doubled to map(nums, double).
+print "Doubled: " followed by doubled.
 
-big is nums filtered-by _ > 25.
-Print "Big (>25): " followed by big.
+set big to filter(nums, _ > 25).
+print "Big (>25): " followed by big.
 
-sum-result is the sum of nums.
-Print "Sum: " followed by sum-result.
+set sum-result to sum(nums).
+print "Sum: " followed by sum-result.
 
 # --- 5. Strings ---
-shout is (Uppercase "hello").
-Print "Uppercase: " followed by shout.
+set shout to uppercase("hello").
+print "Uppercase: " followed by shout.
 
-quiet is (Lowercase "HELLO").
-Print "Lowercase: " followed by quiet.
+set quiet to lowercase("HELLO").
+print "Lowercase: " followed by quiet.
 
-fixed is (Replace "a-b-c" "-" "/").
-Print "Replaced: " followed by fixed.
+set fixed to replace("a-b-c", "-", "/").
+print "Replaced: " followed by fixed.
 
 # --- 6. File I/O ---
-Write "hello tutorial" to the file "test_tutorial.txt".
-A Text content exists.
-Read the file "test_tutorial.txt" into content.
-Print "File content: " followed by content.
-Delete the file "test_tutorial.txt".
+write "hello tutorial" to the file "test_tutorial.txt".
+a text content exists.
+read the file "test_tutorial.txt" into content.
+print "File content: " followed by content.
+delete the file "test_tutorial.txt".
 
 # --- 7. Shell commands ---
-A Text listing exists.
-listing is `echo shell-works`.
-Print "Shell: " followed by listing.
+a text listing exists.
+set listing to `echo shell-works`.
+print "Shell: " followed by listing.
 
 # --- 8. Env vars ---
-A Text home exists.
-home is the environment variable "USERPROFILE".
-Print "Home exists: " followed by "yes".
+a text home exists.
+set home to env("USERPROFILE").
+print "Home exists: " followed by "yes".
 
 # --- 9. Try/Catch ---
-Try
-    Execute the shell command `nonexistent-command-xyz`.
-Catch the error into err
-    Print "Caught error successfully".
+try
+    execute the shell command `nonexistent-command-xyz`.
+catch the error into err
+    print "Caught error successfully".
 
-Print "All sections passed!".
+print "All sections passed!".

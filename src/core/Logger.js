@@ -13,8 +13,6 @@ const LEVELS = {
   SILENT: 5,
 };
 
-const LEVEL_NAMES = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'SILENT'];
-
 export class Logger {
   /**
    * @param {string} name     logger name (e.g. 'lexer', 'parser', 'interpreter')
@@ -34,17 +32,26 @@ export class Logger {
     if (LEVELS[level] < this.level) return;
     const ts = new Date().toISOString();
     const prefix = `[${ts}] [${level.padEnd(5)}] [${this.name}]`;
-    const method = level === 'ERROR' ? 'error' :
-                   level === 'WARN' ? 'warn' :
-                   level === 'DEBUG' ? 'debug' : 'log';
+    const method =
+      level === 'ERROR' ? 'error' : level === 'WARN' ? 'warn' : level === 'DEBUG' ? 'debug' : 'log';
     console[method](prefix, ...args);
   }
 
-  trace(...args) { this._log('TRACE', args); }
-  debug(...args) { this._log('DEBUG', args); }
-  info(...args)  { this._log('INFO', args); }
-  warn(...args)  { this._log('WARN', args); }
-  error(...args) { this._log('ERROR', args); }
+  trace(...args) {
+    this._log('TRACE', args);
+  }
+  debug(...args) {
+    this._log('DEBUG', args);
+  }
+  info(...args) {
+    this._log('INFO', args);
+  }
+  warn(...args) {
+    this._log('WARN', args);
+  }
+  error(...args) {
+    this._log('ERROR', args);
+  }
 }
 
 /** Default singleton logger. */

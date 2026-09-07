@@ -6,9 +6,18 @@
  * File tests and path ops follow Perl -X operators and tcsh builtins.
  */
 
-import { NumberValue, TextValue, ListValue,
-         DictionaryValue, NULL } from '../core/Value.js';
-import { RuntimeError } from '../core/Errors.js';
+import {
+  NumberValue,
+  TextValue,
+  ListValue,
+  DictionaryValue,
+  FunctionValue,
+  NULL,
+} from '../core/Value.js';
+import { RuntimeError, TypeError as ProseTypeError } from '../core/Errors.js';
+import { getProperty } from '../core/Discourse.js';
+import { jsonToValue, fetchUrl } from './Expressions.js';
+import { applyVerb } from './Verbs.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -29,11 +38,17 @@ export function registerBuiltins(env, _interpreter) {
     });
   };
 
+  /** Resolve a path argument against the environment's working directory. */
+  const at = (p) => {
+    const s = String(p);
+    return path.isAbsolute(s) ? s : path.resolve(env.getCwd(), s);
+  };
+
   // -----------------------------------------------------------------------
   // Output
   // -----------------------------------------------------------------------
   verb('say', ['text'], (args, _env, interp) => {
-    const text = args.map(a => interp.stringify(a)).join(' ');
+    const text = args.map((a) => interp.stringify(a)).join(' ');
     interp._output(text);
     return new TextValue(text);
   });
@@ -79,6 +94,26 @@ export function registerBuiltins(env, _interpreter) {
   });
 
   // -----------------------------------------------------------------------
+  // Comparisons (hyphenated verbs with spaced infix forms)
+  // -----------------------------------------------------------------------
+  const comparison = (name, test) => {
+    verb(name, ['a', 'b'], (args, _env, interp) => {
+      return new NumberValue(test(interp, args[0], args[1]) ? 1 : 0);
+    });
+  };
+  comparison('is-greater-than', (i, a, b) => i.toNumber(a) > i.toNumber(b));
+  comparison('is-less-than', (i, a, b) => i.toNumber(a) < i.toNumber(b));
+  comparison('is-greater-than-or-equal-to', (i, a, b) => i.toNumber(a) >= i.toNumber(b));
+  comparison('is-less-than-or-equal-to', (i, a, b) => i.toNumber(a) <= i.toNumber(b));
+  comparison('is-equal-to', (i, a, b) => i.stringify(a) === i.stringify(b));
+  comparison('is-not-equal-to', (i, a, b) => i.stringify(a) !== i.stringify(b));
+  verb('is-divisible-by', ['a', 'b'], (args, _env, interp) => {
+    const denominator = interp.toNumber(args[1]);
+    if (denominator === 0) throw new RuntimeError('Division by zero');
+    return new NumberValue(interp.toNumber(args[0]) % denominator === 0 ? 1 : 0);
+  });
+
+  // -----------------------------------------------------------------------
   // String operations (Perl 4 / Tcl inspired)
   // -----------------------------------------------------------------------
   verb('split', ['text', 'delimiter'], (args, _env, interp) => {
@@ -94,7 +129,7 @@ export function registerBuiltins(env, _interpreter) {
     const list = args[0];
     const delim = args[1] != null ? interp.stringify(args[1]) : '';
     if (!(list instanceof ListValue)) throw new RuntimeError('join requires a List');
-    return new TextValue(list.items.map(i => interp.stringify(i)).join(delim));
+    return new TextValue(list.items.map((i) => interp.stringify(i)).join(delim));
   });
 
   verb('replace', ['text', 'old', 'new'], (args, _env, interp) => {
@@ -168,7 +203,7 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('sprintf', ['format', 'args'], (args, _env, interp) => {
     const fmt = interp.stringify(args[0]);
-    const values = args.slice(1).map(a => {
+    const values = args.slice(1).map((a) => {
       if (a instanceof NumberValue) return a.value;
       return interp.stringify(a);
     });
@@ -196,7 +231,7 @@ export function registerBuiltins(env, _interpreter) {
     const hay = args[0];
     if (hay instanceof ListValue) {
       const needle = interp.stringify(args[1]);
-      return new NumberValue(hay.items.some(i => interp.stringify(i) === needle) ? 1 : 0);
+      return new NumberValue(hay.items.some((i) => interp.stringify(i) === needle) ? 1 : 0);
     }
     if (hay instanceof DictionaryValue) {
       return new NumberValue(hay.has(interp.stringify(args[1])) ? 1 : 0);
@@ -205,7 +240,7 @@ export function registerBuiltins(env, _interpreter) {
   });
 
   // -----------------------------------------------------------------------
-  // List operations (Perl 4 arrays)
+  // list operations (Perl 4 arrays)
   // -----------------------------------------------------------------------
   verb('push', ['list', 'item'], (args) => {
     const list = requireList(args[0], 'push');
@@ -274,14 +309,15 @@ export function registerBuiltins(env, _interpreter) {
   verb('splice', ['list', 'start', 'count'], (args, _env, interp) => {
     const list = requireList(args[0], 'splice');
     const start = Math.trunc(interp.toNumber(args[1] ?? new NumberValue(0)));
-    const count = args[2] != null ? Math.trunc(interp.toNumber(args[2])) : list.items.length - start;
+    const count =
+      args[2] != null ? Math.trunc(interp.toNumber(args[2])) : list.items.length - start;
     const inserted = args.slice(3);
     const removed = list.items.splice(start, count, ...inserted);
     return new ListValue(removed);
   });
 
   // -----------------------------------------------------------------------
-  // Dictionary operations (Perl 4 hashes)
+  // dictionary operations (Perl 4 hashes)
   // -----------------------------------------------------------------------
   verb('keys', ['dict'], (args) => {
     const dict = requireDict(args[0], 'keys');
@@ -326,12 +362,12 @@ export function registerBuiltins(env, _interpreter) {
   // File tests and builtins (Perl -X, tcsh filetest / builtins)
   // -----------------------------------------------------------------------
   verb('fileexists', ['path'], (args, _env, interp) => {
-    return new NumberValue(fs.existsSync(interp.stringify(args[0])) ? 1 : 0);
+    return new NumberValue(fs.existsSync(at(interp.stringify(args[0]))) ? 1 : 0);
   });
 
   verb('isfile', ['path'], (args, _env, interp) => {
     try {
-      return new NumberValue(fs.statSync(interp.stringify(args[0])).isFile() ? 1 : 0);
+      return new NumberValue(fs.statSync(at(interp.stringify(args[0]))).isFile() ? 1 : 0);
     } catch {
       return new NumberValue(0);
     }
@@ -339,7 +375,7 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('isdir', ['path'], (args, _env, interp) => {
     try {
-      return new NumberValue(fs.statSync(interp.stringify(args[0])).isDirectory() ? 1 : 0);
+      return new NumberValue(fs.statSync(at(interp.stringify(args[0]))).isDirectory() ? 1 : 0);
     } catch {
       return new NumberValue(0);
     }
@@ -347,7 +383,7 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('isreadable', ['path'], (args, _env, interp) => {
     try {
-      fs.accessSync(interp.stringify(args[0]), fs.constants.R_OK);
+      fs.accessSync(at(interp.stringify(args[0])), fs.constants.R_OK);
       return new NumberValue(1);
     } catch {
       return new NumberValue(0);
@@ -356,7 +392,7 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('iswritable', ['path'], (args, _env, interp) => {
     try {
-      fs.accessSync(interp.stringify(args[0]), fs.constants.W_OK);
+      fs.accessSync(at(interp.stringify(args[0])), fs.constants.W_OK);
       return new NumberValue(1);
     } catch {
       return new NumberValue(0);
@@ -365,7 +401,7 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('isexecutable', ['path'], (args, _env, interp) => {
     try {
-      fs.accessSync(interp.stringify(args[0]), fs.constants.X_OK);
+      fs.accessSync(at(interp.stringify(args[0])), fs.constants.X_OK);
       return new NumberValue(1);
     } catch {
       return new NumberValue(0);
@@ -374,7 +410,7 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('filesize', ['path'], (args, _env, interp) => {
     try {
-      return new NumberValue(fs.statSync(interp.stringify(args[0])).size);
+      return new NumberValue(fs.statSync(at(interp.stringify(args[0]))).size);
     } catch {
       return new NumberValue(-1);
     }
@@ -382,14 +418,14 @@ export function registerBuiltins(env, _interpreter) {
 
   verb('isemptyfile', ['path'], (args, _env, interp) => {
     try {
-      return new NumberValue(fs.statSync(interp.stringify(args[0])).size === 0 ? 1 : 0);
+      return new NumberValue(fs.statSync(at(interp.stringify(args[0]))).size === 0 ? 1 : 0);
     } catch {
       return new NumberValue(0);
     }
   });
 
   verb('cat', ['path'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
+    const p = at(interp.stringify(args[0]));
     try {
       return new TextValue(fs.readFileSync(p, 'utf-8'));
     } catch (e) {
@@ -398,7 +434,7 @@ export function registerBuiltins(env, _interpreter) {
   });
 
   verb('touch', ['path'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
+    const p = at(interp.stringify(args[0]));
     const now = new Date();
     try {
       fs.utimesSync(p, now, now);
@@ -409,47 +445,48 @@ export function registerBuiltins(env, _interpreter) {
   });
 
   verb('mkdir', ['path'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
+    const p = at(interp.stringify(args[0]));
     fs.mkdirSync(p, { recursive: true });
     return new TextValue(p);
   });
 
   verb('rmdir', ['path'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
+    const p = at(interp.stringify(args[0]));
     fs.rmdirSync(p);
     return new TextValue(p);
   });
 
   verb('unlink', ['path'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
+    const p = at(interp.stringify(args[0]));
     fs.unlinkSync(p);
     return new TextValue(p);
   });
 
   verb('rename', ['from', 'to'], (args, _env, interp) => {
-    const from = interp.stringify(args[0]);
-    const to = interp.stringify(args[1]);
+    const from = at(interp.stringify(args[0]));
+    const to = at(interp.stringify(args[1]));
     fs.renameSync(from, to);
     return new TextValue(to);
   });
 
   verb('copy', ['from', 'to'], (args, _env, interp) => {
-    const from = interp.stringify(args[0]);
-    const to = interp.stringify(args[1]);
+    const from = at(interp.stringify(args[0]));
+    const to = at(interp.stringify(args[1]));
     fs.copyFileSync(from, to);
     return new TextValue(to);
   });
 
   verb('chdir', ['path'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
-    process.chdir(p);
-    return new TextValue(process.cwd());
+    const p = at(interp.stringify(args[0]));
+    if (!fs.statSync(p).isDirectory()) throw new RuntimeError(`Not a directory: ${p}`);
+    env.setCwd(p);
+    return new TextValue(env.getCwd());
   });
 
-  verb('pwd', [], () => new TextValue(process.cwd()));
+  verb('pwd', [], () => new TextValue(env.getCwd()));
 
   verb('chmod', ['path', 'mode'], (args, _env, interp) => {
-    const p = interp.stringify(args[0]);
+    const p = at(interp.stringify(args[0]));
     let mode = interp.toNumber(args[1]);
     // Perl-style octal: 755 means 0o755
     if (mode > 511 && String(Math.trunc(mode)).match(/^[0-7]+$/)) {
@@ -462,7 +499,7 @@ export function registerBuiltins(env, _interpreter) {
   verb('glob', ['pattern'], (args, _env, interp) => {
     const pattern = interp.stringify(args[0]);
     const list = new ListValue();
-    for (const match of expandGlob(pattern)) list.push(new TextValue(match));
+    for (const match of expandGlob(pattern, env.getCwd())) list.push(new TextValue(match));
     return list;
   });
 
@@ -501,6 +538,74 @@ export function registerBuiltins(env, _interpreter) {
     const cmd = interp.stringify(args[0]);
     return interp._runShellCommand(cmd);
   });
+
+  // -----------------------------------------------------------------------
+  // Explicit-call replacements for the former natural wrappers
+  // -----------------------------------------------------------------------
+  verb('fetch', ['url'], (args, _env, interp) => {
+    const url = interp.stringify(args[0]);
+    try {
+      return fetchUrl(url, interp.env.getCwd());
+    } catch (e) {
+      throw new RuntimeError(`Cannot fetch "${url}": ${e.message}`);
+    }
+  });
+
+  verb('env', ['name'], (args, _env, interp) => {
+    const name = interp.stringify(args[0]);
+    return new TextValue(process.env[name] || '');
+  });
+
+  verb('parse-json', ['text'], (args, _env, interp) => {
+    const text = interp.stringify(args[0]);
+    try {
+      return jsonToValue(JSON.parse(text));
+    } catch (e) {
+      throw new RuntimeError(`Invalid JSON: ${e.message}`);
+    }
+  });
+
+  verb('list-files', ['dir'], (args, _env, interp) => {
+    const dirPath = interp._resolvePath(args[0]);
+    try {
+      const list = new ListValue();
+      for (const f of fs.readdirSync(dirPath)) list.push(new TextValue(f));
+      return list;
+    } catch (e) {
+      throw new RuntimeError(`Cannot list "${dirPath}": ${e.message}`);
+    }
+  });
+
+  verb('dict-get', ['dict', 'key'], (args, _env, interp) => {
+    const dict = args[0];
+    const key = interp.stringify(args[1]);
+    if (dict instanceof DictionaryValue) return dict.get(key) ?? new TextValue('');
+    if (dict && typeof dict.get === 'function') {
+      const val = getProperty(dict, key);
+      return val ?? new TextValue('');
+    }
+    throw new ProseTypeError('dict-get requires a dictionary or entity');
+  });
+
+  verb('sum', ['list'], (args, _env, interp) => {
+    const list = args[0];
+    if (!(list instanceof ListValue)) throw new RuntimeError('sum requires a list');
+    let total = 0;
+    for (const item of list.items) total += interp.toNumber(item);
+    return new NumberValue(total);
+  });
+
+  verb('map', ['list', 'fn'], (args, _env, interp) => {
+    const list = args[0];
+    const fn = args[1];
+    if (!(list instanceof ListValue)) throw new RuntimeError('map requires a list');
+    if (!(fn instanceof FunctionValue)) throw new RuntimeError('map requires a function');
+    const out = new ListValue();
+    for (const item of list.items) {
+      out.push(applyVerb(interp, fn.name, fn.def, [item], 0, 0));
+    }
+    return out;
+  });
 }
 
 function requireList(val, name) {
@@ -529,21 +634,21 @@ function sprintfLite(fmt, values) {
 /**
  * Expand a glob with *, ?, and ** (non-recursive ** treated as *).
  */
-function expandGlob(pattern) {
-  const abs = path.resolve(pattern);
+function expandGlob(pattern, cwd = process.cwd()) {
+  const abs = path.resolve(cwd, pattern);
   const dir = path.dirname(abs);
   const base = path.basename(pattern);
   if (!base.includes('*') && !base.includes('?')) {
     return fs.existsSync(abs) ? [abs] : [];
   }
-  let entries = [];
+  let entries;
   try {
     entries = fs.readdirSync(dir);
   } catch {
     return [];
   }
   const re = globToRegExp(base);
-  return entries.filter(e => re.test(e)).map(e => path.join(dir, e));
+  return entries.filter((e) => re.test(e)).map((e) => path.join(dir, e));
 }
 
 function globToRegExp(glob) {
@@ -560,16 +665,17 @@ function globToRegExp(glob) {
 
 function findOnPath(cmd) {
   if (path.isAbsolute(cmd) && fs.existsSync(cmd)) return cmd;
-  const ext = process.platform === 'win32'
-    ? (process.env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';')
-    : [''];
+  const ext =
+    process.platform === 'win32' ? (process.env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';') : [''];
   const dirs = (process.env.PATH || '').split(path.delimiter);
   for (const dir of dirs) {
     for (const e of ext) {
       const candidate = path.join(dir, cmd + e);
       try {
         if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
-      } catch { /* skip */ }
+      } catch {
+        /* skip */
+      }
     }
   }
   return null;

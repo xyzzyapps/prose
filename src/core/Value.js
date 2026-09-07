@@ -8,18 +8,24 @@
  *   - ListValue: ordered collections
  *   - DictionaryValue: key-value maps
  *   - NullValue: represents nothing/null
- *   - ReactiveWatcher: a callback registered with Whenever
+ *   - ReactiveWatcher: a callback registered with whenever
  */
 
 export class Value {
   /** @returns {string} */
-  typeName() { return 'value'; }
+  typeName() {
+    return 'value';
+  }
 
   /** @returns {string} debug representation */
-  toString() { return '<value>'; }
+  toString() {
+    return '<value>';
+  }
 
   /** @returns {boolean} */
-  isTruthy() { return true; }
+  isTruthy() {
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -33,9 +39,15 @@ export class NumberValue extends Value {
     this.value = Number(value);
   }
 
-  typeName() { return 'Number'; }
-  toString() { return String(this.value); }
-  isTruthy() { return this.value !== 0; }
+  typeName() {
+    return 'number';
+  }
+  toString() {
+    return String(this.value);
+  }
+  isTruthy() {
+    return this.value !== 0;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -49,9 +61,15 @@ export class TextValue extends Value {
     this.value = String(value);
   }
 
-  typeName() { return 'Text'; }
-  toString() { return this.value; }
-  isTruthy() { return this.value.length > 0; }
+  typeName() {
+    return 'text';
+  }
+  toString() {
+    return this.value;
+  }
+  isTruthy() {
+    return this.value.length > 0;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -60,44 +78,39 @@ export class TextValue extends Value {
 
 export class EntityValue extends Value {
   /**
-   * @param {string} blueprint  e.g. "User", "Account"
-   * @param {string} name       instance name, e.g. "Alice"
+   * @param {string} blueprint  e.g. "user", "account"
+   * @param {string} name       instance name, e.g. "alice"
    * @param {Map<string, Value>} [properties]
    */
   constructor(blueprint, name, properties = new Map()) {
     super();
     this.blueprint = blueprint;
     this.name = name;
-    this.properties = properties;  // Map<string, Value>
+    this.properties = properties; // Map<string, Value>
   }
 
-  typeName() { return this.blueprint; }
+  typeName() {
+    return this.blueprint;
+  }
 
-  /** Get a property by name (case-insensitive first match) */
+  /** Get a property by exact name */
   get(propName) {
-    // Try exact match first
-    if (this.properties.has(propName)) return this.properties.get(propName);
-    // Try case-insensitive
-    const lower = propName.toLowerCase();
-    for (const [k, v] of this.properties) {
-      if (k.toLowerCase() === lower) return v;
-    }
-    return null;
+    return this.properties.has(propName) ? this.properties.get(propName) : null;
   }
 
-  /** Set a property */
+  /** set a property */
   set(propName, value) {
     this.properties.set(propName, value);
   }
 
   toString() {
-    const props = [...this.properties.entries()]
-      .map(([k, v]) => `${k}: ${v}`)
-      .join(', ');
+    const props = [...this.properties.entries()].map(([k, v]) => `${k}: ${v}`).join(', ');
     return `${this.blueprint}(${this.name}){${props}}`;
   }
 
-  isTruthy() { return true; }
+  isTruthy() {
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -111,13 +124,23 @@ export class ListValue extends Value {
     this.items = items;
   }
 
-  typeName() { return 'List'; }
-  toString() { return `[${this.items.map(i => i.toString()).join(', ')}]`; }
-  isTruthy() { return this.items.length > 0; }
+  typeName() {
+    return 'list';
+  }
+  toString() {
+    return `[${this.items.map((i) => i.toString()).join(', ')}]`;
+  }
+  isTruthy() {
+    return this.items.length > 0;
+  }
 
-  push(item) { this.items.push(item); }
+  push(item) {
+    this.items.push(item);
+  }
   /** @returns {number} */
-  get length() { return this.items.length; }
+  get length() {
+    return this.items.length;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -132,7 +155,9 @@ export class DictionaryValue extends Value {
     this.entries = entries;
   }
 
-  typeName() { return 'Dictionary'; }
+  typeName() {
+    return 'dictionary';
+  }
 
   set(key, value) {
     this.entries.set(String(key), value);
@@ -147,13 +172,13 @@ export class DictionaryValue extends Value {
   }
 
   toString() {
-    const pairs = [...this.entries.entries()]
-      .map(([k, v]) => `"${k}" -> ${v}`)
-      .join(', ');
+    const pairs = [...this.entries.entries()].map(([k, v]) => `"${k}" -> ${v}`).join(', ');
     return `{${pairs}}`;
   }
 
-  isTruthy() { return this.entries.size > 0; }
+  isTruthy() {
+    return this.entries.size > 0;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -161,9 +186,15 @@ export class DictionaryValue extends Value {
 // ---------------------------------------------------------------------------
 
 export class NullValue extends Value {
-  typeName() { return 'Null'; }
-  toString() { return 'nothing'; }
-  isTruthy() { return false; }
+  typeName() {
+    return 'null';
+  }
+  toString() {
+    return 'nothing';
+  }
+  isTruthy() {
+    return false;
+  }
 }
 
 export const NULL = new NullValue();
@@ -185,13 +216,45 @@ export class ShellResultValue extends Value {
     this.code = code;
   }
 
-  typeName() { return 'ShellResult'; }
-  toString() { return this.stdout; }
-  isTruthy() { return this.code === 0; }
+  typeName() {
+    return 'shellresult';
+  }
+  toString() {
+    return this.stdout;
+  }
+  isTruthy() {
+    return this.code === 0;
+  }
 }
 
 // ---------------------------------------------------------------------------
-// ReactiveWatcher - registered by Whenever blocks
+// FunctionValue - first-class reference to a verb/function
+// ---------------------------------------------------------------------------
+
+export class FunctionValue extends Value {
+  /**
+   * @param {string} name
+   * @param {object} def resolved verb definition
+   */
+  constructor(name, def) {
+    super();
+    this.name = name;
+    this.def = def;
+  }
+
+  typeName() {
+    return 'function';
+  }
+  toString() {
+    return `<function ${this.name}>`;
+  }
+  isTruthy() {
+    return true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ReactiveWatcher - registered by whenever blocks
 // ---------------------------------------------------------------------------
 
 export class ReactiveWatcher {
