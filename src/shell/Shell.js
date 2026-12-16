@@ -115,7 +115,7 @@ export class Shell {
       const tokens = lexer.tokenize();
       const parser = new Parser(tokens);
       const program = parser.parse();
-      const result = this.interpreter.interpret(program);
+      const result = await this.interpreter.interpret(program);
 
       if (spinner) spinner.stop();
 
@@ -197,7 +197,7 @@ export class Shell {
       const tokens = lexer.tokenize();
       const parser = new Parser(tokens, { recover: true });
       const program = parser.parse();
-      const result = this.interpreter.interpret(program);
+      const result = await this.interpreter.interpret(program);
 
       if (result.output) {
         const lines = result.output.split('\n');
@@ -327,7 +327,7 @@ export class Shell {
       const program = parser.parse();
       const freshEnv = new Environment();
       const freshInterp = new Interpreter(freshEnv);
-      const result = freshInterp.interpret(program);
+      const result = await freshInterp.interpret(program);
       spinner.stop();
       if (result.output) {
         for (const l of result.output.split('\n')) console.log('  ' + l);
@@ -359,7 +359,7 @@ export class Shell {
       const tokens = lexer.tokenize();
       const parser = new Parser(tokens);
       const program = parser.parse();
-      const result = this.interpreter.interpret(program);
+      const result = await this.interpreter.interpret(program);
       spinner.stop();
       if (result.output) {
         for (const l of result.output.split('\n')) console.log('  ' + l);

@@ -150,6 +150,7 @@ export class TokenStream {
       this._advance();
       return;
     }
+    if (this.pos > 0 && this.tokens[this.pos - 1]?.type === TokenType.DEDENT) return;
     if (this._atStmtEnd()) return;
     const tok = this._current();
     throw new SyntaxError(`Expected "." but got ${tok.type}("${tok.value}")`, tok.line, tok.column);

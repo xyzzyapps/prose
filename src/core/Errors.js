@@ -75,3 +75,19 @@ export class CoreferenceError extends ProseError {
     this.name = 'CoreferenceError';
   }
 }
+
+/** A task/timer/subscription was cancelled. */
+export class CancelledError extends ProseError {
+  constructor(message = 'Task was cancelled', line = 0, column = 0) {
+    super(message, line, column);
+    this.name = 'CancelledError';
+  }
+}
+
+/** A host operation was called on the wrong thread. */
+export class ThreadAffinityError extends ProseError {
+  constructor(message = 'Operation must run on the main thread', line = 0, column = 0) {
+    super(message, line, column);
+    this.name = 'ThreadAffinityError';
+  }
+}

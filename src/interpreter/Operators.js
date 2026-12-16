@@ -16,8 +16,20 @@ import { RuntimeError } from '../core/Errors.js';
 export function evalBinaryOp(interp, expr) {
   const left = interp.evaluate(expr.left);
   const right = interp.evaluate(expr.right);
+  return applyBinaryValues(interp, expr.op, left, right, expr.line, expr.column);
+}
 
-  switch (expr.op) {
+/**
+ * Apply a binary operator to already-evaluated values.
+ * @param {import('./Interpreter.js').Interpreter} interp
+ * @param {string} op
+ * @param {any} left
+ * @param {any} right
+ * @param {number} [line]
+ * @param {number} [column]
+ */
+export function applyBinaryValues(interp, op, left, right, line = 0, column = 0) {
+  switch (op) {
     case 'followed_by':
       return new TextValue(interp.stringify(left) + interp.stringify(right));
 
@@ -57,13 +69,13 @@ export function evalBinaryOp(interp, expr) {
     case 'divided_by': {
       const den = interp.toNumber(right);
       if (den === 0) {
-        throw new RuntimeError('Division by zero', expr.line, expr.column);
+        throw new RuntimeError('Division by zero', line, column);
       }
       return new NumberValue(interp.toNumber(left) / den);
     }
 
     default:
-      throw new RuntimeError(`Unknown binary operator: ${expr.op}`, expr.line, expr.column);
+      throw new RuntimeError(`Unknown binary operator: ${op}`, line, column);
   }
 }
 
@@ -94,8 +106,15 @@ export function evalLogical(interp, expr) {
  */
 export function evalUnary(interp, expr) {
   const v = interp.evaluate(expr.operand);
-  if (expr.op === 'not') {
+  return applyUnaryValue(interp, expr.op, v, expr.line, expr.column);
+}
+
+/**
+ * Apply a unary operator to an already-evaluated value.
+ */
+export function applyUnaryValue(interp, op, v, line = 0, column = 0) {
+  if (op === 'not') {
     return new NumberValue(interp.isTruthy(v) ? 0 : 1);
   }
-  throw new RuntimeError(`Unknown unary op ${expr.op}`, expr.line, expr.column);
+  throw new RuntimeError(`Unknown unary op ${op}`, line, column);
 }

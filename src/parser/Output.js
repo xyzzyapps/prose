@@ -29,8 +29,9 @@ export function parsePrint(parser) {
   const parts = [parser.parseExpression({ stopAtAnd: true })];
   let pendingError = null;
   while (!parser._atStmtEnd() && parser._current().type !== TokenType.DEDENT) {
-    parser._match(TokenType.COMMA);
-    parser._match(TokenType.WORD, 'and');
+    const comma = parser._match(TokenType.COMMA);
+    const and = parser._match(TokenType.WORD, 'and');
+    if (!comma && !and) break;
     parser._skipNoise();
     if (parser._atStmtEnd() || parser._current().type === TokenType.DEDENT) break;
     const saved = parser.pos;

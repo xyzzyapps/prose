@@ -75,7 +75,7 @@ export function execForEvery(interp, stmt) {
   d.mentionCollection(collection);
   for (const item of collection.items) {
     interp.env.define(stmt.iteratorVar, item);
-    interp.env.define('_', item);
+    interp.env.define('each', item);
     d.loopItem = item;
     d.it = item;
     try {
@@ -102,8 +102,7 @@ export function execRangeFor(interp, stmt) {
   const to = interp.toNumber(toVal);
 
   for (let i = from; i <= to; i++) {
-    interp.env.define('_index', new NumberValue(i));
-    interp.env.define('_', new NumberValue(i));
+    interp.env.define('each', new NumberValue(i));
     try {
       interp._executeBlock(stmt.body);
     } catch (e) {

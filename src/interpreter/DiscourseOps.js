@@ -7,7 +7,7 @@
 import { runKeep } from './Collections.js';
 
 /**
- * `keep scores where _ > 5` - fills `those` and `others`.
+ * `keep scores where each > 5` - fills `those` and `others`.
  * @param {import('./Interpreter.js').Interpreter} interp
  * @param {import('../parser/AST.js').KeepStmt} stmt
  */

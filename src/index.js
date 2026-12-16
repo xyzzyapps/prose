@@ -34,9 +34,9 @@ Examples:
   prose                         Interactive shell
   prose examples/hello.prose    Run the hello world example
 
-Prose is lowercase English sentences with hyphenated verb names that can also
-be read as spaced phrases ("is divisible by", "parse json"). Periods are
-optional. Same-line blocks: if x > 5 print "yes".
+Prose is lowercase English sentences. Multi-word verbs are hyphenated, and
+comparisons like "is divisible by" use their spaced form. Periods are optional.
+Same-line blocks: if x > 5 print "yes".
 `);
 }
 

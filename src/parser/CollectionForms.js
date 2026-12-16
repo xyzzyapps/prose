@@ -84,9 +84,7 @@ export function parseListAdd(parser) {
  */
 export function parseQuery(parser) {
   parser._skipNoise();
-  if (parser._matchKw('find-every')) {
-    /* kebab */
-  } else if (!parser._matchKw('find')) return null;
+  if (!parser._matchKw('find')) return null;
 
   parser._skipNoise();
   parser._match(TokenType.WORD, 'every');
@@ -97,21 +95,10 @@ export function parseQuery(parser) {
   const collTok = parser._expect(TokenType.WORD);
   parser._assertVarName(collTok.value, collTok);
   parser._skipNoise();
-
-  let propName;
-  const cur = parser._current();
-  if (cur.type === TokenType.WORD && cur.value.startsWith('with-')) {
-    propName = cur.value.slice(5);
-    parser._advance();
-  } else {
-    while (parser._current().type === TokenType.WORD && parser._current().value !== 'whose') {
-      parser._advance();
-    }
-    parser._expect(TokenType.WORD, 'whose');
-    propName = parser._expect(TokenType.WORD).value;
-    parser._skipNoise();
-    parser._match(TokenType.WORD, 'is');
-  }
+  parser._expect(TokenType.WORD, 'whose');
+  const propName = parser._expect(TokenType.WORD).value;
+  parser._skipNoise();
+  parser._match(TokenType.WORD, 'is');
 
   const value = parser.parseExpression();
   parser._expectEnd();

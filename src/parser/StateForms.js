@@ -1,5 +1,5 @@
 /**
- * parser/StateForms.js - declarations and assignment.
+ * parser/StateForms.js - declarations, mixed set mutations, and assignment targets.
  *
  * Extracted from Parser.js.
  */

@@ -79,11 +79,14 @@ export class StatementLoop extends TokenStream {
       () => this._parseAfter(), // after N seconds:
       () => this._parseEvery(), // every N seconds:
       () => this._parseTry(), // try: ... catch: ...
+      () => this._parseTogetherStmt(),
+      () => this._parseWaitStmt(),
       () => this._parseIf(),
       () => this._parseWhile(),
       () => this._parseForEvery(),
       () => this._parseRangeFor(), // for every number from X to Y:
       () => this._parseVerbDefinition(),
+      () => this._parseWorkerDefinition(),
       () => this._parseJump(),
       () => this._parseUsing(), // using [verb] parse { ... }
       () => this._parseShellStmt(), // execute the shell command "..."

@@ -6,7 +6,15 @@
  */
 
 import { TokenType } from '../lexer/Token.js';
-import { UnaryExpr, BinaryOpExpr, LiteralExpr, IndexExpr, FieldAccessExpr } from './AST.js';
+import {
+  UnaryExpr,
+  BinaryOpExpr,
+  LiteralExpr,
+  IndexExpr,
+  FieldAccessExpr,
+  AwaitExpr,
+  StartExpr,
+} from './AST.js';
 
 /**
  * Prefix `not` / `!` / unary minus, then postfix.
@@ -21,6 +29,14 @@ export function parseUnary(parser, options = {}) {
   if (parser._check(TokenType.WORD, 'not')) {
     const tok = parser._advance();
     return new UnaryExpr('not', parseUnary(parser, options), tok.line, tok.column);
+  }
+  if (parser._check(TokenType.WORD, 'await')) {
+    const tok = parser._advance();
+    return new AwaitExpr(parseUnary(parser, options), tok.line, tok.column);
+  }
+  if (parser._check(TokenType.WORD, 'start')) {
+    const tok = parser._advance();
+    return new StartExpr(parseUnary(parser, options), tok.line, tok.column);
   }
   if (parser._current().type === TokenType.OPERATOR && parser._current().value === '-') {
     const tok = parser._advance();

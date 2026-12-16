@@ -5,7 +5,7 @@
  * first, then through the discourse/entity graph.
  */
 
-import { ANAPHORS } from '../core/Discourse.js';
+import { ANAPHOR_WORDS } from '../core/Vocabulary.js';
 import { NameError, CoreferenceError } from '../core/Errors.js';
 import { FunctionValue } from '../core/Value.js';
 
@@ -17,7 +17,7 @@ import { FunctionValue } from '../core/Value.js';
  * @param {import('../parser/AST.js').VariableExpr} expr
  */
 export function evalVariable(interp, expr) {
-  if (ANAPHORS.has(expr.name.toLowerCase())) {
+  if (ANAPHOR_WORDS.has(expr.name.toLowerCase())) {
     return interp.env
       .getDiscourse()
       .resolveAnaphor(expr.name, expr.line, expr.column, interp.env.getCwd());

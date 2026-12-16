@@ -10,7 +10,7 @@ import {
   NOISE,
   ROLE_FILLERS,
   BODY_STARTERS,
-  BUILTIN_HYPHEN_VERB_SIGNATURES,
+  BUILTIN_COMPARATOR_SIGNATURES,
 } from '../core/Vocabulary.js';
 import { SyntaxError } from '../core/Errors.js';
 import { CallExpr, ThenExpr, VerbCall, ExpressionStmt } from './AST.js';
@@ -36,6 +36,15 @@ const VERB_CALL_STOP_WORDS = new Set([
   'is',
   'in',
   'every',
+  'given',
+  'await',
+  'start',
+  'schedule',
+  'listen',
+  'wait',
+  'together',
+  'worker',
+  'finally',
 ]);
 
 /**
@@ -132,15 +141,15 @@ export function verbPhraseWords(name) {
 
 /**
  * Collect hyphenated verb names as spaced phrase candidates. Built-in
- * hyphenated functions are included with their arity; user-defined verbs
- * replace or extend them using their declared slot count. Longer phrases sort
- * first so matching is greedy and deterministic.
+ * comparator verbs are included with their arity; user-defined verbs replace
+ * or extend them using their declared slot count. Longer phrases sort first
+ * so matching is greedy and deterministic.
  * @param {Map<string, {name: string, slots: {role: string|null, type: string}[]}>} signatures
  * @returns {{name: string, words: string[], arity: number, builtin: boolean}[]}
  */
 export function collectVerbPhrases(signatures) {
   const byName = new Map();
-  for (const [name, meta] of Object.entries(BUILTIN_HYPHEN_VERB_SIGNATURES)) {
+  for (const [name, meta] of Object.entries(BUILTIN_COMPARATOR_SIGNATURES)) {
     byName.set(name, {
       name,
       words: verbPhraseWords(name),
@@ -167,10 +176,9 @@ export function collectVerbPhrases(signatures) {
  * tokens. Returns the longest candidate that matches.
  * @param {import('./Parser.js').Parser} parser
  * @param {{name: string, words: string[]}[]} phrases
- * @param {{requireLParen?: boolean}} [options]
  * @returns {{name: string, words: string[]}|null}
  */
-export function matchVerbPhrase(parser, phrases, options = {}) {
+export function matchVerbPhrase(parser, phrases) {
   for (const phrase of phrases || []) {
     let matches = true;
     for (let i = 0; i < phrase.words.length; i++) {
@@ -181,10 +189,6 @@ export function matchVerbPhrase(parser, phrases, options = {}) {
       }
     }
     if (!matches) continue;
-    if (options.requireLParen) {
-      const after = parser.tokens[parser.pos + phrase.words.length];
-      if (!after || after.type !== TokenType.LPAREN) continue;
-    }
     return phrase;
   }
   return null;
@@ -192,10 +196,9 @@ export function matchVerbPhrase(parser, phrases, options = {}) {
 
 /**
  * `verbName arg1 role arg2 ... .` using the declared verb signature.
- * Spaced expansions of hyphenated user-defined verb names are accepted too
- * (`transfer money 5 from 1 to 2.`). Function-call syntax
- * `verbName(arg1, arg2)` is parsed by the expression parser instead and
- * returned through parseVerbCall as an ExpressionStmt.
+ * Spaced command-style expansions of hyphenated user-defined verb names are
+ * accepted (`transfer money 5 from 1 to 2.`). Function calls keep their
+ * canonical hyphenated names (`transfer-money(5, 1, 2)`).
  * @param {import('./Parser.js').Parser} parser
  */
 export function parseVerbCall(parser) {

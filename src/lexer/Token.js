@@ -45,7 +45,8 @@ export const ARTICLES = new Set(['a', 'an', 'the']);
 /**
  * true if `name` may be used as a variable identifier.
  * Must start with a lowercase letter (camelCase, snake_case, kebab-case)
- * or `_` (`_index`, `_`). Multi-word alias phrases are not checked here.
+ * or `_` (`_` is an ordinary identifier, not an anaphor). Multi-word alias
+ * phrases are not checked here.
  */
 export function isSmallVariableName(name) {
   if (!name) return false;

@@ -7,7 +7,7 @@
  */
 
 import * as fs from 'node:fs';
-import { TextValue, ListValue, NULL } from '../core/Value.js';
+import { TextValue, NULL } from '../core/Value.js';
 import { RuntimeError } from '../core/Errors.js';
 import { Logger } from '../core/Logger.js';
 
@@ -189,22 +189,4 @@ export function execAppendFile(interp, stmt) {
     throw new RuntimeError(`Cannot append to "${filePath}": ${e.message}`, stmt.line, stmt.column);
   }
   return NULL;
-}
-
-/**
- * `the list of files in [dir]`
- * @param {import('./Interpreter.js').Interpreter} interp
- * @param {import('../parser/AST.js').ListFilesExpr} expr
- */
-export function evalListFiles(interp, expr) {
-  const dirVal = interp.evaluate(expr.dirExpr);
-  const dirPath = interp._resolvePath(dirVal);
-  try {
-    const files = fs.readdirSync(dirPath);
-    const list = new ListValue();
-    for (const f of files) list.push(new TextValue(f));
-    return list;
-  } catch (e) {
-    throw new RuntimeError(`Cannot list "${dirPath}": ${e.message}`, expr.line, expr.column);
-  }
 }

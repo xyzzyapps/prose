@@ -21,7 +21,7 @@ print "Doubled: " followed by doubled.
 
 # --- Filter: keep items where condition ---
 a list named big exists.
-set big to filter(numbers, _ > 2).
+set big to filter(numbers, each > 2).
 print "Big: " followed by big.
 
 # --- Sum ---

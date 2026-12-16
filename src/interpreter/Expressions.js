@@ -1,30 +1,9 @@
 /**
- * interpreter/Expressions.js - expressions that read values from outside the
- * program: parsed json, environment variables, and HTTP fetch.
- *
- * Extracted from Interpreter.js. Each function takes the interpreter so it can
- * evaluate sub-expressions and stringify values.
+ * interpreter/Expressions.js - JSON conversion and HTTP fetch helpers.
  */
 
 import * as child_process from 'node:child_process';
 import { NumberValue, TextValue, ListValue, DictionaryValue, NULL } from '../core/Value.js';
-import { RuntimeError } from '../core/Errors.js';
-
-/**
- * Legacy parsed-json expression evaluation. New code uses `parse-json`.
- * @param {import('./Interpreter.js').Interpreter} interp
- * @param {import('../parser/AST.js').JsonParseExpr} expr
- */
-export function evalJsonParse(interp, expr) {
-  const sourceVal = interp.evaluate(expr.sourceExpr);
-  const jsonText = interp.stringify(sourceVal);
-  try {
-    const parsed = JSON.parse(jsonText);
-    return jsonToValue(parsed);
-  } catch (e) {
-    throw new RuntimeError(`Invalid JSON: ${e.message}`, expr.line, expr.column);
-  }
-}
 
 /**
  * Convert a json-parsed value to Prose values.
@@ -49,18 +28,6 @@ export function jsonToValue(jsVal) {
     return dict;
   }
   return new TextValue(String(jsVal));
-}
-
-/**
- * Legacy environment expression evaluation. New code uses `env`.
- * @param {import('./Interpreter.js').Interpreter} interp
- * @param {import('../parser/AST.js').EnvVarExpr} expr
- */
-export function evalEnvVar(interp, expr) {
-  const nameVal = interp.evaluate(expr.nameExpr);
-  const varName = interp.stringify(nameVal);
-  const value = process.env[varName] || '';
-  return new TextValue(value);
 }
 
 /**
@@ -89,18 +56,4 @@ export function fetchUrl(url, cwd = process.cwd()) {
     throw new Error(result.stderr || 'HTTP request failed');
   }
   return new TextValue(result.stdout);
-}
-
-/**
- * Legacy `fetch` expression evaluator (kept for AST compatibility).
- * @param {import('./Interpreter.js').Interpreter} interp
- * @param {import('../parser/AST.js').FetchExpr} expr
- */
-export function evalFetch(interp, expr) {
-  const url = interp.stringify(interp.evaluate(expr.urlExpr));
-  try {
-    return fetchUrl(url, interp.env.getCwd());
-  } catch (e) {
-    throw new RuntimeError(`Cannot fetch "${url}": ${e.message}`, expr.line, expr.column);
-  }
 }

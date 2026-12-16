@@ -7,7 +7,7 @@
  *   3. true, false, not
  *   4. Numbers and operators
  *   5. Indexing
- *   6. Lists: transformed-by, filtered-by, keep
+ *   6. Lists: map, filter, keep
  *   7. break and continue
  *   8. Fields
  *   9. Typed verbs
@@ -225,11 +225,11 @@ describe('5. Indexing', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 6. Lists: transformed-by, filtered-by, keep
+// 6. Lists: map, filter, keep
 // ---------------------------------------------------------------------------
 
-describe('6. Lists: transformed-by, filtered-by, keep', () => {
-  it('transformed-by double', () => {
+describe('6. Lists: map, filter, keep', () => {
+  it('map with a taught verb', () => {
     assert.equal(
       runCode(
         'to double a number\n    return the number * 2.\na list named scores exists.\nscores contains 1, 2, and 3.\nprint map(scores, double).\n'
@@ -238,10 +238,10 @@ describe('6. Lists: transformed-by, filtered-by, keep', () => {
     );
   });
 
-  it('filtered-by _', () => {
+  it('filter with each', () => {
     assert.equal(
       runCode(
-        'a list named scores exists.\nscores contains 1, 2, and 9.\nprint filter(scores, _ > 5).\n'
+        'a list named scores exists.\nscores contains 1, 2, and 9.\nprint filter(scores, each > 5).\n'
       ).output,
       '[9]'
     );
@@ -250,7 +250,7 @@ describe('6. Lists: transformed-by, filtered-by, keep', () => {
   it('keep those others', () => {
     assert.equal(
       runCode(
-        'a list named scores exists.\nscores contains 1, 8, and 2.\nkeep scores where _ > 5.\nprint those.\nprint others.\n'
+        'a list named scores exists.\nscores contains 1, 8, and 2.\nkeep scores where each > 5.\nprint those.\nprint others.\n'
       ).output,
       '[8]\n[1, 2]'
     );
@@ -271,10 +271,10 @@ describe('7. break and continue', () => {
     );
   });
 
-  it('continue skips the rest of a for-every body', () => {
+  it('continue skips the rest of a for every body', () => {
     assert.equal(
       runCode(
-        'a list named xs exists.\nxs contains 1, 2, and 3.\nfor-every n in xs\n    if n == 2\n        continue.\n    print n.\n'
+        'a list named xs exists.\nxs contains 1, 2, and 3.\nfor every n in xs\n    if n == 2\n        continue.\n    print n.\n'
       ).output,
       '1\n3'
     );

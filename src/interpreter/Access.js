@@ -29,27 +29,6 @@ export function evalPropertyAccess(interp, expr) {
 }
 
 /**
- * Legacy dictionary access node evaluation.
- * New code uses the `dict-get` builtin.
- * @param {import('./Interpreter.js').Interpreter} interp
- * @param {import('../parser/AST.js').DictionaryAccessExpr} expr
- */
-export function evalDictionaryAccess(interp, expr) {
-  const dict = interp.env.lookup(expr.dictName);
-  if (!dict || !(dict instanceof DictionaryValue)) {
-    throw new NameError(`Dictionary "${expr.dictName}" does not exist`, expr.line, expr.column);
-  }
-  const key = interp.evaluate(expr.key);
-  const keyStr = interp.stringify(key);
-  const val = dict.get(keyStr);
-  if (val === null) {
-    // Return empty text instead of error for graceful handling
-    return new TextValue('');
-  }
-  return val;
-}
-
-/**
  * `xs[0]` / `xs at 0`
  * @param {import('./Interpreter.js').Interpreter} interp
  * @param {import('../parser/AST.js').IndexExpr} expr

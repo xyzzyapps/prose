@@ -35,6 +35,12 @@ import { SyntaxError } from '../core/Errors.js';
 import { ANAPHOR_WORDS } from '../core/Vocabulary.js';
 import { parseTheReference } from './Phrases.js';
 import { matchVerbPhrase } from './VerbCalls.js';
+import {
+  parseGivenExpr,
+  parseOnMainThreadExpr,
+  parseScheduleExpr,
+  parseListenExpr,
+} from './ConcurrencyForms.js';
 
 import { parseParenExpr } from './Inline.js';
 
@@ -286,6 +292,28 @@ export class ExpressionCore extends StatementLoop {
       throw new SyntaxError('Expected a reference phrase after "the"', tok.line, tok.column);
     }
 
+    if (tok.value === 'given') {
+      return parseGivenExpr(this);
+    }
+
+    if (
+      tok.value === 'on' &&
+      this._peek(1)?.type === TokenType.WORD &&
+      this._peek(1).value === 'main' &&
+      this._peek(2)?.type === TokenType.WORD &&
+      this._peek(2).value === 'thread'
+    ) {
+      return parseOnMainThreadExpr(this);
+    }
+
+    if (tok.value === 'schedule') {
+      return parseScheduleExpr(this);
+    }
+
+    if (tok.value === 'listen') {
+      return parseListenExpr(this);
+    }
+
     if (tok.value === 'item') {
       const saved = this.pos;
       this._advance();
@@ -313,11 +341,7 @@ export class ExpressionCore extends StatementLoop {
       return new DictLiteralExpr(pairs, tok.line, tok.column);
     }
 
-    // Function/verb call: `name(args)` or a spaced hyphenated phrase `name phrase(args)`
-    const phrase = matchVerbPhrase(this, this.callPhrases || [], { requireLParen: true });
-    if (phrase) {
-      return this._parseCallPrimary(phrase);
-    }
+    // Function/verb call: `name(arg1, arg2, ...)` using the canonical verb name.
     if (this._peek(1)?.type === TokenType.LPAREN) {
       return this._parseCallPrimary();
     }
@@ -341,22 +365,9 @@ export class ExpressionCore extends StatementLoop {
     return new VariableExpr(wordTok.value, wordTok.line, wordTok.column);
   }
 
-  /**
-   * Parse `name(arg1, arg2, ...)`. `phrase` is a matched spaced expansion of a
-   * hyphenated verb name; `filter` keeps its condition unevaluated.
-   * @param {{name: string, words: string[]}} [phrase]
-   */
-  _parseCallPrimary(phrase = null) {
-    let name;
-    let nameTok;
-    if (phrase) {
-      nameTok = this._current();
-      name = phrase.name;
-      for (let i = 0; i < phrase.words.length; i++) this._advance();
-    } else {
-      nameTok = this._advance();
-      name = nameTok.value;
-    }
+  /** Parse `name(arg1, arg2, ...)`; `filter` keeps its condition unevaluated. */
+  _parseCallPrimary() {
+    const nameTok = this._advance();
     this._expect(TokenType.LPAREN);
     const args = [];
     if (!this._check(TokenType.RPAREN)) {
@@ -366,7 +377,7 @@ export class ExpressionCore extends StatementLoop {
       }
     }
     this._expect(TokenType.RPAREN);
-    if (name === 'filter') {
+    if (nameTok.value === 'filter') {
       if (args.length !== 2) {
         throw new SyntaxError(
           'filter expects two arguments: filter(list, condition)',
@@ -376,7 +387,7 @@ export class ExpressionCore extends StatementLoop {
       }
       return new FilterExpr(args[0], args[1], nameTok.line, nameTok.column);
     }
-    return new CallExpr(name, args, nameTok.line, nameTok.column);
+    return new CallExpr(nameTok.value, args, nameTok.line, nameTok.column);
   }
 
   /**
@@ -387,7 +398,7 @@ export class ExpressionCore extends StatementLoop {
   }
 
   /**
-   * `the number`, `the nearest number`, `the active admin`, `the name of X`,
+   * `the number`, `the active admin`, `the name of X`,
    * `the client's name`. Returns null if this `the` belongs to another form
    * (output of, parsed json, ...).
    */

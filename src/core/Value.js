@@ -254,6 +254,109 @@ export class FunctionValue extends Value {
 }
 
 // ---------------------------------------------------------------------------
+// TaskValue - async task handle with cooperative cancellation
+// ---------------------------------------------------------------------------
+
+export class TaskValue extends Value {
+  /**
+   * @param {Promise<Value>} promise
+   * @param {(() => void)|null} [cancelFn]
+   */
+  constructor(promise, cancelFn = null) {
+    super();
+    this.state = 'running';
+    this.result = null;
+    this.error = null;
+    this.handled = false;
+    this._cancelFn = cancelFn;
+    const raw = Promise.resolve(promise);
+    this.promise = raw.then(
+      (value) => {
+        if (this.state !== 'cancelled') {
+          this.state = 'done';
+          this.result = value;
+        }
+        return value;
+      },
+      (err) => {
+        if (this.state !== 'cancelled') {
+          this.state = 'failed';
+          this.error = err;
+        }
+        throw err;
+      }
+    );
+    this.promise.catch(() => {});
+  }
+
+  cancel() {
+    if (this.state === 'done' || this.state === 'failed' || this.state === 'cancelled') return;
+    this.state = 'cancelled';
+    if (this._cancelFn) this._cancelFn();
+  }
+
+  typeName() {
+    return 'task';
+  }
+  toString() {
+    return `<task ${this.state}>`;
+  }
+  isTruthy() {
+    return this.state !== 'cancelled' && this.state !== 'failed';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Handle values: timers and event subscriptions
+// ---------------------------------------------------------------------------
+
+export class TimerValue extends Value {
+  /** @param {() => void} cancelFn */
+  constructor(cancelFn) {
+    super();
+    this.active = true;
+    this._cancelFn = cancelFn;
+  }
+  cancel() {
+    if (!this.active) return;
+    this.active = false;
+    this._cancelFn();
+  }
+  typeName() {
+    return 'timer';
+  }
+  toString() {
+    return this.active ? '<timer active>' : '<timer cancelled>';
+  }
+  isTruthy() {
+    return this.active;
+  }
+}
+
+export class SubscriptionValue extends Value {
+  /** @param {() => void} cancelFn */
+  constructor(cancelFn) {
+    super();
+    this.active = true;
+    this._cancelFn = cancelFn;
+  }
+  cancel() {
+    if (!this.active) return;
+    this.active = false;
+    this._cancelFn();
+  }
+  typeName() {
+    return 'subscription';
+  }
+  toString() {
+    return this.active ? '<subscription active>' : '<subscription cancelled>';
+  }
+  isTruthy() {
+    return this.active;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // ReactiveWatcher - registered by whenever blocks
 // ---------------------------------------------------------------------------
 

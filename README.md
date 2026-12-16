@@ -1,180 +1,259 @@
 # Prose
 
-[![Built with Grok](https://img.shields.io/badge/Built_with-Grok-000000?style=flat&logo=xai&logoColor=white)](https://grok.com)
-
-A programming language that reads like English. Statements are sentences. Blocks are indented. Everything in code is lowercase and case-sensitive.
+Prose is a small programming language that reads like English. You write sentences, indent blocks instead of braces, and let the structure show what belongs together.
 
 ```prose
 set greeting to "Hello, World".
 print greeting.
 ```
 
+Everything in code is lowercase.
+
 ## Install and run
+
+You need [Node.js](https://nodejs.org/) 20 or newer.
 
 ```bash
 npm install
 node src/index.js examples/hello.prose
 ```
 
-With [Bun](https://bun.sh)
+You can also run Prose in an interactive shell:
+
+```bash
+node src/index.js
+```
+
+Type one statement per line. Periods are optional. Type `.exit` to leave.
+
+If you use [Bun](https://bun.sh), you can build a standalone executable:
 
 ```bash
 npm run build
 ./dist/prose.exe examples/hello.prose
 ```
 
-```text
-prose                        Interactive REPL
-prose <file.prose>           Run a Prose file
-prose --debug <file.prose>   Trace each statement to stderr
-prose --help
-```
+## Your first program
 
-The REPL runs one statement per line. Periods are optional. Same-line blocks work: `if x > 5 print "yes" otherwise print "no"`.
-
-## The language
-
-Keywords (`print`, `if`, `set`, `return`, `true`, `false`, `not`), types (`number`, `text`, `list`, `dictionary`, `person`), and verb names are lowercase. Variables start lowercase and may use camelCase, snake_case, or kebab-case: `score`, `myScore`, `my_score`, `my-score`. A capitalized keyword such as `Print` is a syntax error.
-
-Assignment is `set ... to ...`; `is` and `==` are equality only. Return values with `return`.
+Create a file called `hello.prose`:
 
 ```prose
-number named age exists.
+a text named name exists.
+set name to "Ada".
+
+if name is equal to "Ada"
+    print "Hello, Ada!".
+otherwise
+    print "Hello, stranger.".
+```
+
+Run it:
+
+```bash
+node src/index.js hello.prose
+```
+
+## Variables and values
+
+Declare a variable and give it a value with `exists` and `set`:
+
+```prose
+a number named age exists.
 set age to 36.
+
+a text named name exists.
+set name to "Ada".
+```
+
+You can also let the first assignment create a variable:
+
+```prose
+set score to 0.
+set score to 10.
+increase score by 5.
+lower score by 2.
+```
+
+Values can be numbers, text, lists, dictionaries, people/objects, and `nothing`.
+
+```prose
+set message to "Hello".
+print message.
+```
+
+Use `"Hello, ${name}"` to insert a variable into text.
+
+## Decisions and loops
+
+Use `if`, `otherwise if`, and `otherwise`:
+
+```prose
+if score is greater than 80
+    print "Great".
+otherwise if score is greater than 50
+    print "Good".
+otherwise
+    print "Keep trying".
+```
+
+Repeat while something is true:
+
+```prose
+set count to 0.
+while count is less than 3
+    print count.
+    increase count by 1.
+```
+
+Walk through a list:
+
+```prose
+list named colors exists.
+colors contains "red", "green", and "blue".
+
+for every color in colors
+    print color.
+```
+
+You can also loop over a number range:
+
+```prose
+for every number from 1 to 5
+    print each.
+```
+
+Inside a range loop, `each` is the current number. `break` leaves a loop early and `continue` skips to the next turn.
+
+## Lists and dictionaries
+
+Lists keep items in order:
+
+```prose
+list named scores exists.
+scores contains 10, 20, and 30.
+
+print first(scores).
+print last(scores).
+print sum(scores).
+print filter(scores, each > 15).
+```
+
+`each` means the current item in `filter`, `keep`, and `for every` loops.
+
+`keep` splits a list into matching (`those`) and non-matching (`others`) items:
+
+```prose
+keep scores where each > 15.
+print those.
+print others.
+```
+
+Dictionaries store key/value pairs:
+
+```prose
+dictionary named capitals exists.
+inside capitals, "France" maps to "Paris".
+inside capitals, "Japan" maps to "Tokyo".
+
+print dict-get(capitals, "France").
+```
+
+## Functions (verbs)
+
+Define your own verbs with `to`:
+
+```prose
+to greet a person
+    print "Hello, " followed by the person's name.
+
+person named ada exists.
+set ada's name to "Ada".
+greet ada.
+```
+
+A verb can return a value:
+
+```prose
+to double a number
+    return the number times 2.
+
+print double(21).
+```
+
+Verbs can also have named roles:
+
+```prose
+to charge a person using a number
+    print "Charging " followed by the person's name.
+    print "Amount: " followed by the using number.
+
+person named ada exists.
+set ada's name to "Ada".
+charge ada using 50.
+```
+
+Useful built-in functions include `uppercase`, `lowercase`, `trim`, `split`, `join`, `sort`, `length`, `map`, `filter`, and `sum`.
+
+```prose
+list named scores exists.
+scores contains 10, 20, and 30.
+print map(scores, double).
+```
+
+## Comparisons and logic
+
+Comparisons read naturally:
+
+```prose
 if age is greater than 18
     print "Adult".
-otherwise
-    print "Minor".
 ```
 
-### Hyphenated verbs and spaced phrases
+You can use `is greater than`, `is less than`, `is equal to`, `is not equal to`, `is greater than or equal to`, `is less than or equal to`, `is divisible by`, or shorthand symbols such as `>`, `<`, `==`, and `!=`.
 
-A multi-word verb name is written with hyphens, such as `is-divisible-by` or `transfer-money`. Because the parser collects verb signatures before parsing, any declared hyphenated verb can also be written as its spaced phrase in call and comparison positions. The longest matching phrase wins.
+Combine tests with `and`, `or`, and `not`.
+
+## Files, shell, and web
 
 ```prose
-to is-a-multiple-of a number using a number
-    return the number modulo the using number is equal to 0.
-
-if 15 is a multiple of 5
-    print "yes".
+write "hello" to the file "note.txt".
+read the file "note.txt" into text.
+print text.
+append " more" to the file "note.txt".
+delete the file "note.txt".
 ```
+
+Run a shell command:
 
 ```prose
-to transfer-money a number from a number to a number
-    return the number plus the from number plus the to number.
-
-transfer money 5 from 10 to 20.
-print transfer-money(5, 10, 20).
-print transfer money(5, 10, 20).
+execute the shell command `echo hello`.
 ```
 
-The same rule covers built-in hyphenated functions:
+Save command output:
 
 ```prose
-set data to parse json("{\"a\": 1}").
-print dict get(data, "a").
-print list files(".").
+set listing to `dir`.
+print listing.
 ```
 
-The standard comparison verbs are `is-greater-than`, `is-less-than`, `is-greater-than-or-equal-to`, `is-less-than-or-equal-to`, `is-equal-to`, `is-not-equal-to`, and `is-divisible-by`. They provide the expanded comparators `is greater than`, `is less than`, `is greater than or equal to`, `is less than or equal to`, `is equal to`, `is not equal to`, and `is divisible by`. User-defined `to is-...` verbs add or override comparators.
+Read environment variables, files, and JSON:
 
-Only declared verb names expand this way. Variable, property, entity, and type names such as `my-score` or `risk-registry` remain single words.
+```prose
+set home to env("HOME").
+set files to list-files(".").
+set data to parse-json("{\"name\": \"Ada\"}").
+print dict-get(data, "name").
+```
 
-### Explicit values and calls
-
-Function/verb calls use parentheses and comma-separated arguments. Parentheses group expressions; there are no parenthesized statement side-notes.
+Fetch a web page:
 
 ```prose
 set page to fetch("https://example.com").
-set data to parse-json(page).
-set home to env("HOME").
-set files to list-files(".").
-set value to dict-get(dictionary, "key").
-print uppercase(trim(name)).
-if count > 0 and count < 10
-    print "ok".
 ```
 
-Use builtins instead of natural wrapper expressions:
+## Handling errors
 
-| Operation            | Call                        |
-| -------------------- | --------------------------- |
-| Fetch a URL          | `fetch(url)`                |
-| Parse JSON           | `parse-json(text)`          |
-| Environment variable | `env(name)`                 |
-| List files           | `list-files(dir)`           |
-| Dictionary value     | `dict-get(dict, key)`       |
-| Shell output         | `` `cmd` `` or `shell(cmd)` |
-| Sum a list           | `sum(list)`                 |
-| Transform a list     | `map(list, fn)`             |
-| Filter a list        | `filter(list, condition)`   |
-
-```prose
-print map(scores, double).
-print filter(scores, _ > 15).
-```
-
-### Verbs and role labels
-
-Functions and variables share one namespace; functions are first-class values, so `map(scores, double)` passes the `double` function without a sigil.
-
-A verb definition declares a positional first slot and role-labeled later slots. The fixed role vocabulary is:
-
-`using`, `with`, `into`, `from`, `by`, `as`, `to`, `at`, `on`
-
-`and` is not a role; it is the boolean/list conjunction.
-
-```prose
-to charge a client using a number
-    print the client's name.
-    print the using number.
-
-to transfer a number from a number to a number
-    print the from number.
-    print the to number.
-```
-
-Role slots use their declared labels at command-style calls, in any order after the positional first argument:
-
-```prose
-charge the current client using 50.
-transfer 50 from checking to savings.
-transfer 50 to savings from checking.
-```
-
-Function-call style is positional:
-
-```prose
-charge(the current client, 50).
-transfer(50, checking, savings).
-```
-
-Inside the body, parameters are accessible by type (`the number`) and by role (`the using number`, `the from number`). Role words are reserved and cannot be variable names.
-
-### Entities, lists, dictionaries, and queries
-
-```prose
-person named ada exists.
-set ada's age to 36.
-print ada's age.
-
-list named scores exists.
-scores contains 1, 2, and 3.
-print map(scores, double).
-
-dictionary named capitals exists.
-inside capitals, "France" maps to "Paris".
-print dict-get(capitals, "France").
-
-find every user in staff whose role is "admin".
-print the name of the active admin.
-```
-
-`a` and `an` are optional decoration in declarations and verb slot types (`a person named ada exists`, `to greet a person`). `the` introduces reference phrases (`the active admin`, `the number`, `the name of x`), not noise words.
-
-### Errors and shell commands
-
-`try`/`catch` works as an indented block or on one line with `and catch` (the `and` is optional). A failed shell command statement raises an error that `catch` can handle and bind to a variable.
+Catch errors with `try` and `catch`. You can write it in a block or on one line:
 
 ```prose
 try execute the shell command `no-such-command` and catch the error into err print "Caught: ${err}".
@@ -187,42 +266,128 @@ catch the error into err
     print "Caught: ${err}".
 ```
 
-### Quotes and commands
+## Tasks, timers, and workers
 
-| Write              | Meaning           |
-| ------------------ | ----------------- |
-| `"Hello"`          | A **string**      |
-| `` `echo hello` `` | An **OS command** |
+Code runs one statement at a time until you use async forms. A program with async forms uses the event loop; ordinary programs stay synchronous.
 
-## Markdown styling
-
-The parser accepts decorative GFM markdown around single-line words and phrases:
+Make a closure with `given`:
 
 ```prose
-**print** "Hello, World".
-<span style="color: red">if</span> age is greater than 18
-    *print* "Adult".
+set double to given a number
+    return the number times 2.
+print double(21).
 ```
 
-The parser ignores emphasis, strong, strikethrough, links (keeping the visible text), and inline HTML tags (`span`, `b`, `i`, `em`, `strong`, `mark`, `a`). Blockquotes (`>`), fenced code blocks, and tables are skipped as comments; `#` lines remain comments. Markdown is decorative only: it has no runtime effect, inside `"..."`/backticks/heredocs/`{...}` it stays literal, and the original source is kept for tooling and error context.
+Start work concurrently with `start`, pause with `wait`, and collect results with `await`:
 
-## Learn the language
+```prose
+to fetch-name a text
+    wait 0.05 seconds.
+    return "Hello, " + the text.
 
-- [TUTORIAL.md](TUTORIAL.md) - a walk through Prose
-- [SPEC.md](SPEC.md) - the normative reference, including the GFM markdown rules
+set a to start fetch-name("Ada").
+set b to start fetch-name("Grace").
+print await a.
+print await b.
+```
 
-Examples live in `examples/`.
+Use `together` to wait for all tasks started inside it. If one fails, the others are cancelled and their `finally` blocks run:
+
+```prose
+together
+    set a to start fetch-name("Ada").
+    set b to start fetch-name("Grace").
+```
+
+Closures run with `await` too:
+
+```prose
+set later to given a text
+    wait 0.01 seconds.
+    return "Hi, " + the text.
+print await later("Ada").
+```
+
+Timers are explicit handles and can be cancelled:
+
+```prose
+set ticker to schedule every 1 seconds
+    print "tick".
+cancel(ticker).
+
+schedule 2 seconds
+    print "Time is up".
+```
+
+Host events use `listen to` and `emit-event`:
+
+```prose
+set sub to listen to button's click given an event
+    print "Clicked: " + the event.
+
+print await emit-event("button click", "save").
+cancel(sub).
+```
+
+`try` / `catch` accepts `finally` for cleanup. It runs on normal completion, errors, returns, and cancellation:
+
+```prose
+try
+    print await later("Ada").
+finally
+    print "Cleanup".
+```
+
+Run work on a separate thread with `worker`:
+
+```prose
+worker compute a number
+    return the number times 2.
+
+print await compute(21).
+```
+
+Workers copy arguments in and results out (numbers, text, lists, dictionaries, and `nothing`). They do not see outer variables. `print`, `listen to`, and `emit-event` are main-thread operations; a worker can use them inside an `on main thread` block, which receives copies of the worker's serializable local variables:
+
+```prose
+worker show a text
+    return await on main thread
+        print "Worker said: " + the text.
+        return 1.
+
+print await show("hello").
+```
+
+## Comments and decoration
+
+Lines starting with `#` are comments:
+
+```prose
+# This is a comment.
+print "Hello".
+```
+
+You can also wrap code in decorative markdown, which the parser ignores:
+
+```prose
+**print** "Hello".
+```
+
+Markdown inside strings and commands is kept as literal text.
+
+## Learn more
+
+- [TUTORIAL.md](TUTORIAL.md) - a beginner-friendly step-by-step tour
+- [SPEC.md](SPEC.md) - the complete language reference and internals for advanced users and agents
+- [examples/](examples/) - runnable example programs, including `async_concurrency.prose`
 
 ## Development
 
 ```bash
-npm test             # node:test suite
-npm run test:coverage
-npm run lint         # ESLint
-npm run format       # Prettier
+npm test
+npm run lint
+npm run format
 ```
-
-CI runs lint, format check, and tests on Node 20, 22, and 24 for Linux and Windows. See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## License
 

@@ -88,7 +88,7 @@ describe('inline markdown', () => {
     assert.equal(runCode('print 2 * 3.\nprint 2*3*4.\n').output, '6\n24');
     assert.equal(runCode('set my_var to 1.\nprint my_var.\n').output, '1');
     assert.equal(
-      runCode('a list named xs exists.\nxs contains 1, 5, and 9.\nprint filter(xs, _ > 4).\n')
+      runCode('a list named xs exists.\nxs contains 1, 5, and 9.\nprint filter(xs, each > 4).\n')
         .output,
       '[5, 9]'
     );

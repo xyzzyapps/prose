@@ -18,6 +18,8 @@ import { RuntimeError, TypeError as ProseTypeError } from '../core/Errors.js';
 import { getProperty } from '../core/Discourse.js';
 import { jsonToValue, fetchUrl } from './Expressions.js';
 import { applyVerb } from './Verbs.js';
+import { cancelHandle } from './AsyncRuntime.js';
+import { BUILTIN_COMPARATOR_SIGNATURES } from '../core/Vocabulary.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -27,16 +29,19 @@ import * as path from 'node:path';
  * @param {import('./Interpreter.js').Interpreter} interpreter
  */
 export function registerBuiltins(env, _interpreter) {
-  const verb = (name, params, execute) => {
+  const verb = (name, params, execute, options = {}) => {
     env.defineVerb(name, {
       name,
       params,
       body: null,
       closure: env,
       native: true,
+      mapsOverList: options.mapsOverList === true,
       execute,
     });
   };
+  /** A native verb that maps element-wise when its first argument is a List. */
+  const scalarVerb = (name, params, execute) => verb(name, params, execute, { mapsOverList: true });
 
   /** Resolve a path argument against the environment's working directory. */
   const at = (p) => {
@@ -47,13 +52,13 @@ export function registerBuiltins(env, _interpreter) {
   // -----------------------------------------------------------------------
   // Output
   // -----------------------------------------------------------------------
-  verb('say', ['text'], (args, _env, interp) => {
+  scalarVerb('say', ['text'], (args, _env, interp) => {
     const text = args.map((a) => interp.stringify(a)).join(' ');
     interp._output(text);
     return new TextValue(text);
   });
 
-  verb('greet', ['user'], (args) => {
+  scalarVerb('greet', ['user'], (args) => {
     const userName = args[0]?.toString() ?? 'unknown';
     return new TextValue(`Hello, ${userName}`);
   });
@@ -85,38 +90,42 @@ export function registerBuiltins(env, _interpreter) {
     return new NumberValue(interp.toNumber(args[0]) % interp.toNumber(args[1]));
   });
 
-  verb('abs', ['n'], (args, _env, interp) => {
+  scalarVerb('abs', ['n'], (args, _env, interp) => {
     return new NumberValue(Math.abs(interp.toNumber(args[0])));
   });
 
-  verb('int', ['n'], (args, _env, interp) => {
+  scalarVerb('int', ['n'], (args, _env, interp) => {
     return new NumberValue(Math.trunc(interp.toNumber(args[0])));
   });
 
   // -----------------------------------------------------------------------
-  // Comparisons (hyphenated verbs with spaced infix forms)
+  // Comparisons (registered from BUILTIN_COMPARATOR_SIGNATURES)
   // -----------------------------------------------------------------------
-  const comparison = (name, test) => {
-    verb(name, ['a', 'b'], (args, _env, interp) => {
+  const comparatorTests = {
+    greater_than: (i, a, b) => i.toNumber(a) > i.toNumber(b),
+    less_than: (i, a, b) => i.toNumber(a) < i.toNumber(b),
+    greater_equal: (i, a, b) => i.toNumber(a) >= i.toNumber(b),
+    less_equal: (i, a, b) => i.toNumber(a) <= i.toNumber(b),
+    equal_to: (i, a, b) => i.stringify(a) === i.stringify(b),
+    not_equal_to: (i, a, b) => i.stringify(a) !== i.stringify(b),
+    divisible_by: (i, a, b) => {
+      const denominator = i.toNumber(b);
+      if (denominator === 0) throw new RuntimeError('Division by zero');
+      return i.toNumber(a) % denominator === 0;
+    },
+  };
+  for (const [name, meta] of Object.entries(BUILTIN_COMPARATOR_SIGNATURES)) {
+    const test = comparatorTests[meta.compare];
+    if (!test) throw new RuntimeError(`Unknown comparator "${name}"`);
+    verb(name, ['left', 'right'], (args, _env, interp) => {
       return new NumberValue(test(interp, args[0], args[1]) ? 1 : 0);
     });
-  };
-  comparison('is-greater-than', (i, a, b) => i.toNumber(a) > i.toNumber(b));
-  comparison('is-less-than', (i, a, b) => i.toNumber(a) < i.toNumber(b));
-  comparison('is-greater-than-or-equal-to', (i, a, b) => i.toNumber(a) >= i.toNumber(b));
-  comparison('is-less-than-or-equal-to', (i, a, b) => i.toNumber(a) <= i.toNumber(b));
-  comparison('is-equal-to', (i, a, b) => i.stringify(a) === i.stringify(b));
-  comparison('is-not-equal-to', (i, a, b) => i.stringify(a) !== i.stringify(b));
-  verb('is-divisible-by', ['a', 'b'], (args, _env, interp) => {
-    const denominator = interp.toNumber(args[1]);
-    if (denominator === 0) throw new RuntimeError('Division by zero');
-    return new NumberValue(interp.toNumber(args[0]) % denominator === 0 ? 1 : 0);
-  });
+  }
 
   // -----------------------------------------------------------------------
   // String operations (Perl 4 / Tcl inspired)
   // -----------------------------------------------------------------------
-  verb('split', ['text', 'delimiter'], (args, _env, interp) => {
+  scalarVerb('split', ['text', 'delimiter'], (args, _env, interp) => {
     const text = interp.stringify(args[0]);
     const delim = args[1] != null ? interp.stringify(args[1]) : '';
     const parts = delim === '' ? [...text] : text.split(delim);
@@ -132,18 +141,18 @@ export function registerBuiltins(env, _interpreter) {
     return new TextValue(list.items.map((i) => interp.stringify(i)).join(delim));
   });
 
-  verb('replace', ['text', 'old', 'new'], (args, _env, interp) => {
+  scalarVerb('replace', ['text', 'old', 'new'], (args, _env, interp) => {
     const text = interp.stringify(args[0]);
     const oldStr = interp.stringify(args[1]);
     const newStr = interp.stringify(args[2] ?? new TextValue(''));
     return new TextValue(text.split(oldStr).join(newStr));
   });
 
-  verb('uppercase', ['text'], (args, _env, interp) => {
+  scalarVerb('uppercase', ['text'], (args, _env, interp) => {
     return new TextValue(interp.stringify(args[0]).toUpperCase());
   });
 
-  verb('lowercase', ['text'], (args, _env, interp) => {
+  scalarVerb('lowercase', ['text'], (args, _env, interp) => {
     return new TextValue(interp.stringify(args[0]).toLowerCase());
   });
 
@@ -155,7 +164,7 @@ export function registerBuiltins(env, _interpreter) {
     return new NumberValue(String(v ?? '').length);
   });
 
-  verb('substr', ['text', 'start', 'count'], (args, _env, interp) => {
+  scalarVerb('substr', ['text', 'start', 'count'], (args, _env, interp) => {
     const text = interp.stringify(args[0]);
     const start = Math.trunc(interp.toNumber(args[1] ?? new NumberValue(0)));
     if (args[2] == null) return new TextValue(text.slice(start));
@@ -175,16 +184,16 @@ export function registerBuiltins(env, _interpreter) {
     return new NumberValue(hay.lastIndexOf(needle));
   });
 
-  verb('chop', ['text'], (args, _env, interp) => {
+  scalarVerb('chop', ['text'], (args, _env, interp) => {
     const text = interp.stringify(args[0]);
     return new TextValue(text.length ? text.slice(0, -1) : '');
   });
 
-  verb('chomp', ['text'], (args, _env, interp) => {
+  scalarVerb('chomp', ['text'], (args, _env, interp) => {
     return new TextValue(interp.stringify(args[0]).replace(/[\r\n]+$/, ''));
   });
 
-  verb('trim', ['text'], (args, _env, interp) => {
+  scalarVerb('trim', ['text'], (args, _env, interp) => {
     return new TextValue(interp.stringify(args[0]).trim());
   });
 
@@ -196,7 +205,7 @@ export function registerBuiltins(env, _interpreter) {
     return new TextValue([...interp.stringify(v)].reverse().join(''));
   });
 
-  verb('repeat', ['text', 'count'], (args, _env, interp) => {
+  scalarVerb('repeat', ['text', 'count'], (args, _env, interp) => {
     const n = Math.max(0, Math.trunc(interp.toNumber(args[1])));
     return new TextValue(interp.stringify(args[0]).repeat(n));
   });
@@ -210,20 +219,20 @@ export function registerBuiltins(env, _interpreter) {
     return new TextValue(sprintfLite(fmt, values));
   });
 
-  verb('chr', ['n'], (args, _env, interp) => {
+  scalarVerb('chr', ['n'], (args, _env, interp) => {
     return new TextValue(String.fromCharCode(interp.toNumber(args[0])));
   });
 
-  verb('ord', ['text'], (args, _env, interp) => {
+  scalarVerb('ord', ['text'], (args, _env, interp) => {
     const s = interp.stringify(args[0]);
     return new NumberValue(s.length ? s.charCodeAt(0) : 0);
   });
 
-  verb('startswith', ['text', 'prefix'], (args, _env, interp) => {
+  scalarVerb('startswith', ['text', 'prefix'], (args, _env, interp) => {
     return new NumberValue(interp.stringify(args[0]).startsWith(interp.stringify(args[1])) ? 1 : 0);
   });
 
-  verb('endswith', ['text', 'suffix'], (args, _env, interp) => {
+  scalarVerb('endswith', ['text', 'suffix'], (args, _env, interp) => {
     return new NumberValue(interp.stringify(args[0]).endsWith(interp.stringify(args[1])) ? 1 : 0);
   });
 
@@ -540,6 +549,18 @@ export function registerBuiltins(env, _interpreter) {
   });
 
   // -----------------------------------------------------------------------
+  // Async handles and host events
+  // -----------------------------------------------------------------------
+  verb('cancel', ['handle'], (args) => {
+    return new NumberValue(cancelHandle(args[0]) ? 1 : 0);
+  });
+
+  verb('emit-event', ['event', 'payload'], (args, _env, interp) => {
+    const eventName = interp.stringify(args[0]);
+    return interp._emitEvent(eventName, args[1] ?? NULL, 0, 0);
+  });
+
+  // -----------------------------------------------------------------------
   // Explicit-call replacements for the former natural wrappers
   // -----------------------------------------------------------------------
   verb('fetch', ['url'], (args, _env, interp) => {
@@ -556,7 +577,7 @@ export function registerBuiltins(env, _interpreter) {
     return new TextValue(process.env[name] || '');
   });
 
-  verb('parse-json', ['text'], (args, _env, interp) => {
+  scalarVerb('parse-json', ['text'], (args, _env, interp) => {
     const text = interp.stringify(args[0]);
     try {
       return jsonToValue(JSON.parse(text));

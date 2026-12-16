@@ -28,7 +28,7 @@ print shout("  hi  ").
 
 a list named scores exists.
 scores contains 1, 2, and 9.
-keep scores where _ > 5.
+keep scores where each > 5.
 print those.
 print others.
 

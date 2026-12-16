@@ -12,7 +12,7 @@ a text named home exists.
 set home to env("USERPROFILE").
 print "User home: " followed by home.
 
-# --- String Builtins (via side-note calls) ---
+# --- String Builtins (via function calls) ---
 a text named shout exists.
 set shout to uppercase("hello world").
 print shout.
@@ -24,7 +24,7 @@ print quiet.
 # --- For-Range Loop ---
 print "Counting 1 to 5:".
 for every number from 1 to 5
-    print _index.
+    print each.
 
 # --- Pipe Shell ---
 run the shell command `echo hello` and pipe to `findstr hello`.

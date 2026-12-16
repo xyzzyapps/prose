@@ -10,7 +10,7 @@ import { SyntaxError } from '../core/Errors.js';
 import { VerbDefinition } from './AST.js';
 
 /** Grammar words that cannot be used as taught verb names. */
-const RESERVED_VERB_NAMES = new Set([
+export const RESERVED_VERB_NAMES = new Set([
   ...BODY_STARTERS,
   ...NOISE,
   ...ROLE_FILLERS,
@@ -22,6 +22,12 @@ const RESERVED_VERB_NAMES = new Set([
   'false',
   'then',
   'where',
+  'given',
+  'await',
+  'start',
+  'schedule',
+  'listen',
+  'finally',
 ]);
 
 /**
@@ -50,6 +56,20 @@ export function parseVerbDefinition(parser) {
     );
   }
 
+  const slots = parseVerbSlots(parser);
+  const params = slots.map((s) => s.type);
+  const body = parser.consumeBlock();
+
+  return new VerbDefinition(verbName, params, body, toTok.line, toTok.column, slots);
+}
+
+/**
+ * Parse verb/closure slot declarations: first positional type, then distinct
+ * role labels with types. Stops at a newline, block opener, or body keyword.
+ * @param {import('./Parser.js').Parser} parser
+ * @returns {{ role: string|null, type: string }[]}
+ */
+export function parseVerbSlots(parser) {
   const slots = [];
   let first = true;
   const seenRoles = new Set();
@@ -128,9 +148,5 @@ export function parseVerbDefinition(parser) {
     err.committed = true;
     throw err;
   }
-
-  const params = slots.map((s) => s.type);
-  const body = parser.consumeBlock();
-
-  return new VerbDefinition(verbName, params, body, toTok.line, toTok.column, slots);
+  return slots;
 }

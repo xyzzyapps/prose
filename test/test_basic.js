@@ -173,7 +173,7 @@ describe('6. Lists and dictionaries', () => {
     );
   });
 
-  it('transformed-by with a kebab list name', () => {
+  it('map with a kebab list name', () => {
     assert.equal(
       runCode(
         'to double a number\n    return the number * 2.\na list named my-scores exists.\nmy-scores contains 1, 2, and 3.\nset out to map(my-scores, double).\nprint out.\n'
@@ -182,7 +182,7 @@ describe('6. Lists and dictionaries', () => {
     );
   });
 
-  it('inside maps to / the value for', () => {
+  it('inside maps to / dict-get', () => {
     assert.equal(
       runCode(
         'a dictionary named d exists.\ninside d, "key" maps to "value".\nprint dict-get(d, "key").\n'
@@ -269,13 +269,13 @@ describe('8. Verbs', () => {
     assert.equal(runCode('to sayHello\n    print "Hello".\nsayHello.\n').output, 'Hello');
   });
 
-  it('to and for-every on one line', () => {
+  it('to and for every on one line', () => {
     assert.equal(
       runCode('to double a number return the number * 2.\nprint double(21).\n').output,
       '42'
     );
     assert.equal(
-      runCode('a list named xs exists.\nxs contains 1, and 2.\nfor-every n in xs print n.\n')
+      runCode('a list named xs exists.\nxs contains 1, and 2.\nfor every n in xs print n.\n')
         .output,
       '1\n2'
     );
@@ -457,7 +457,7 @@ describe('10. Anaphora', () => {
   it('keep those and others', () => {
     assert.equal(
       runCode(
-        'a list named ns exists.\nns contains 1, 2, and 3.\nkeep ns where _ > 1.\nprint those.\nprint others.\n'
+        'a list named ns exists.\nns contains 1, 2, and 3.\nkeep ns where each > 1.\nprint those.\nprint others.\n'
       ).output,
       '[2, 3]\n[1]'
     );

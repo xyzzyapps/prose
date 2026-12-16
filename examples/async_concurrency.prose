@@ -1,0 +1,47 @@
+# Async and concurrency example.
+
+# Closures capture their environment.
+set double to given a number
+    return the number times 2.
+print double(21).
+
+# Start tasks, wait for them, and structure them with together.
+to greet-later a text
+    wait 0.02 seconds.
+    return "Hello, " + the text.
+
+together
+    set a to start greet-later("Ada").
+    set b to start greet-later("Grace").
+print await a.
+print await b.
+
+# Repeating timers return cancellable handles.
+set ticks to 0.
+set ticker to schedule every 0.01 seconds
+    increase ticks by 1.
+wait 0.03 seconds.
+print cancel(ticker).
+
+# Host events deliver a payload to listeners.
+listen to button's click given an event
+    print "Clicked " + the event.
+print await emit-event("button click", "save").
+
+# Workers run on real worker threads with copied values.
+worker compute a number
+    return the number times 2.
+print await compute(21).
+
+# Main-thread operations can be requested from a worker.
+worker announce a text
+    return await on main thread
+        print "From worker: " + the text.
+        return 1.
+print await announce("hi").
+
+# finally always runs.
+try
+    print await greet-later("Cleanup").
+finally
+    print "done".

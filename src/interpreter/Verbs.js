@@ -31,20 +31,17 @@ export function impliedValue(interp) {
 }
 
 /**
- * Map a verb over a list when the verb wants a scalar (text/number).
+ * Map a verb over a list when its first input expects a non-list value.
+ * Native verbs declare this explicitly with `mapsOverList` metadata.
  * @param {object} def
  * @param {import('../core/Value.js').Value[]} args
  */
 export function shouldMapOverList(def, args) {
   if (!args.length || !(args[0] instanceof ListValue)) return false;
-  if (def.native) {
-    const p = String(def.params[0] || '');
-    return p === 'text' || p === 'n' || p === 'user';
-  }
-  const slot = (def.slots && def.slots[0]) || (def.params[0] ? { type: def.params[0] } : null);
-  if (!slot) return false;
-  const t = String(slot.type);
-  return t === 'text' || t === 'number';
+  if (def.native) return def.mapsOverList === true;
+  const slots = def.slots && def.slots.length ? def.slots : def.params.map((p) => ({ type: p }));
+  if (!slots.length) return false;
+  return slots[0].type !== 'list' && slots[0].type !== 'dictionary';
 }
 
 /**
@@ -84,6 +81,12 @@ export function callVerb(interp, verbName, argExprs, line, column, implied = nul
  * @param {number} column
  */
 export function applyVerb(interp, verbName, def, args, line, column) {
+  if (!def.native && def.worker && typeof interp._startWorkerTask === 'function') {
+    return interp._startWorkerTask(verbName, def, args, line, column);
+  }
+  if (!def.native && def.async && typeof interp._startVerbTask === 'function') {
+    return interp._startVerbTask(verbName, def, args, line, column);
+  }
   if (shouldMapOverList(def, args)) {
     const rest = args.slice(1);
     const out = new ListValue();
@@ -138,9 +141,7 @@ export function applyVerb(interp, verbName, def, args, line, column) {
     }
     if (slot.role) {
       verbEnv.define(slot.role, arg);
-      verbEnv.define(`${slot.role} number`, arg);
       verbEnv.define(`${slot.role} ${slot.type}`, arg);
-      verbEnv.define(`the ${slot.role} number`, arg);
     }
     interp.env.getDiscourse().registerEntity(arg, slot.type);
   }
@@ -221,25 +222,10 @@ export function evalThen(interp, expr) {
 }
 
 /**
- * A taught verb used infix: `3 is ready for 3`.
+ * A comparator verb used infix: `x is divisible by y`.
  * @param {import('./Interpreter.js').Interpreter} interp
  * @param {import('../parser/AST.js').InfixVerbExpr} expr
  */
 export function evalInfixVerb(interp, expr) {
-  const names = [];
-  const raw = expr.verbName;
-  names.push(raw);
-  if (String(raw).startsWith('is ')) names.push(raw.slice(3).trim());
-  else names.push('is ' + raw);
-  let lastErr = null;
-  for (const n of names) {
-    if (!interp.env.lookupVerb(n)) continue;
-    try {
-      return callVerb(interp, n, [expr.left, expr.right], expr.line, expr.column);
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  if (lastErr) throw lastErr;
-  throw new NameError(`Verb "${raw}" is not defined`, expr.line, expr.column);
+  return callVerb(interp, expr.verbName, [expr.left, expr.right], expr.line, expr.column);
 }

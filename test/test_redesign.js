@@ -80,7 +80,7 @@ describe('explicit calls and grouping', () => {
       () => parseOnly('set x to the fetched content of the url "https://x.test".\n'),
       ProseSyntaxError
     );
-    assert.throws(() => parseOnly('set x to scores filtered-by _ > 1.\n'), ProseSyntaxError);
+    assert.throws(() => parseOnly('set x to scores filtered-by each > 1.\n'), ProseSyntaxError);
     assert.throws(() => parseOnly('print the value for "k" inside d.\n'), ProseSyntaxError);
     assert.throws(
       () => runCode('list named xs exists.\nxs contains 1, 2.\nset x to the sum of xs.\n'),
@@ -109,7 +109,7 @@ describe('collection calls and single namespace', () => {
       'list named scores exists.\n' +
       'scores contains 1, 2, and 3.\n' +
       'print map(scores, double).\n' +
-      'print filter(scores, _ > 1).\n' +
+      'print filter(scores, each > 1).\n' +
       'print sum(scores).\n';
     assert.equal(runCode(src).output, '[2, 4, 6]\n[2, 3]\n6');
   });

@@ -5,8 +5,6 @@
 import { NumberValue, TextValue, EntityValue, ListValue, DictionaryValue, NULL } from './Value.js';
 import { CoreferenceError } from './Errors.js';
 
-export const ANAPHORS = new Set(['it', 'there', 'here', 'those', 'others', '_']);
-
 export class DiscourseState {
   constructor() {
     this.clock = 0;
@@ -156,7 +154,7 @@ export class DiscourseState {
    */
   resolveAnaphor(kind, line = 0, column = 0, cwd = process.cwd()) {
     const k = kind.toLowerCase();
-    if (k === 'it' || k === '_') {
+    if (k === 'it') {
       if (this.loopItem) return this.loopItem;
       if (this.it) return this.it;
       throw new CoreferenceError('Nothing for "it" to refer to', line, column);
@@ -175,7 +173,7 @@ export class DiscourseState {
     if (k === 'others') {
       return this.others;
     }
-    if (k === 'number' || k === 'nearest number') {
+    if (k === 'number') {
       if (this.lastNumber) return this.lastNumber;
       throw new CoreferenceError('No number has been mentioned yet', line, column);
     }

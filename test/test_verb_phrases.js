@@ -24,26 +24,53 @@ function parseOnly(source) {
 }
 
 describe('hyphenated verb phrases', () => {
-  it('uses spaces for user-defined hyphenated verb calls', () => {
+  it('uses spaces for user-defined hyphenated command calls', () => {
     const { output } = runCode(
       'to add-bonus a number using a number\n' +
         '    return the number plus the using number.\n' +
-        'print add bonus(10, 5).\n' +
         'add bonus 10 using 5.\n' +
         'print it.\n' +
         'print add-bonus(10, 5).\n'
     );
-    assert.equal(output, '15\n15\n15');
+    assert.equal(output, '15\n15');
   });
 
-  it('uses spaces for built-in hyphenated function names', () => {
+  it('keeps hyphenated function calls canonical', () => {
     const { output } = runCode(
-      'set data to parse json("{\\"a\\": 1}").\n' +
-        'print dict get(data, "a").\n' +
+      'set data to parse-json("{\\"a\\": 1}").\n' +
+        'print dict-get(data, "a").\n' +
         'print parse-json("{\\"b\\": 2}").\n'
     );
     assert.equal(output, '1\n{"b" -> 2}');
-    assert.match(runCode('print list files(".").\n').output, /\w/);
+    assert.match(runCode('print list-files(".").\n').output, /\w/);
+    assert.throws(() => parseOnly('set x to parse json("{}").\n'), ProseSyntaxError);
+    assert.throws(() => parseOnly('print transfer money(5, 10, 20).\n'), ProseSyntaxError);
+  });
+
+  it('uses each as the contextual list item', () => {
+    const { output } = runCode(
+      'list named scores exists.\n' +
+        'scores contains 1, 5, and 9.\n' +
+        'print filter(scores, each > 4).\n' +
+        'keep scores where each > 5.\n' +
+        'print those.\n' +
+        'print others.\n' +
+        'print "last=${each}".\n'
+    );
+    assert.equal(output, '[5, 9]\n[9]\n[1, 5]\nlast=9');
+    assert.throws(
+      () => runCode('list named xs exists.\nxs contains 1, 5, and 9.\nprint filter(xs, _ > 4).\n'),
+      /does not exist/
+    );
+  });
+
+  it('binds role references by declared role and type', () => {
+    const { output } = runCode(
+      'to show-source a number from a text\n' +
+        '    print the from text.\n' +
+        'show-source 1 from "checking".\n'
+    );
+    assert.equal(output, 'checking');
   });
 
   it('rejects unknown spaced phrases without a declaration', () => {

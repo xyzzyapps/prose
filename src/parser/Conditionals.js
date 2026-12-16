@@ -23,25 +23,18 @@ export function parseIf(parser) {
   let elseBlock = [];
   const elseIfs = [];
 
-  // Check for "otherwise:" or "otherwise if:"
+  // Check for "otherwise" or "otherwise if"
   while (true) {
     const savedPos = parser.pos;
     while (parser._check(TokenType.NEWLINE)) parser._advance();
     parser._skipNoise();
 
-    if (parser._matchKw('otherwise-if')) {
-      parser._skipNoise();
-      const elifCond = parser.parseExpression();
-      const elifBlock = parser.consumeBlock();
-      elseIfs.push({ condition: elifCond, body: elifBlock });
-      continue;
-    }
     if (!parser._matchKw('otherwise')) {
       parser.pos = savedPos;
       break;
     }
 
-    // Check if it's "otherwise if condition:"
+    // Check if it's "otherwise if condition"
     parser._skipNoise();
     if (parser._matchKw('if')) {
       parser._skipNoise();
@@ -50,7 +43,7 @@ export function parseIf(parser) {
       elseIfs.push({ condition: elifCond, body: elifBlock });
       // continue looking for more else-ifs or a final otherwise
     } else {
-      // Plain "otherwise:" final else block
+      // Plain "otherwise" final else block
       elseBlock = parser.consumeBlock();
       break;
     }

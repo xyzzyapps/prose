@@ -6,7 +6,7 @@
  */
 
 import { NumberValue, TextValue } from '../core/Value.js';
-import { ANAPHORS } from '../core/Discourse.js';
+import { ANAPHOR_WORDS } from '../core/Vocabulary.js';
 
 /**
  * @param {import('./Interpreter.js').Interpreter} interp
@@ -45,13 +45,11 @@ export function evalInterpolated(interp, rawJson) {
       } else if (seg.t === 'var') {
         let val = null;
         const n = seg.n;
-        if (n === '_' || ANAPHORS.has(n.toLowerCase())) {
+        if (ANAPHOR_WORDS.has(n.toLowerCase())) {
           try {
-            val = interp.env
-              .getDiscourse()
-              .resolveAnaphor(n === '_' ? 'it' : n, 0, 0, interp.env.getCwd());
+            val = interp.env.getDiscourse().resolveAnaphor(n, 0, 0, interp.env.getCwd());
           } catch {
-            val = interp.env.lookup('_');
+            val = null;
           }
         }
         if (!val) val = interp.env.lookup(n);

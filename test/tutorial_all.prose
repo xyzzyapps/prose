@@ -33,7 +33,7 @@ if score is equal to 85
 # --- 3. Loops ---
 print "Counting 1 to 5:".
 for every number from 1 to 5
-    print _index.
+    print each.
 
 set counter to 1.
 while counter is less than 3
@@ -50,7 +50,7 @@ to double a number
 set doubled to map(nums, double).
 print "Doubled: " followed by doubled.
 
-set big to filter(nums, _ > 25).
+set big to filter(nums, each > 25).
 print "Big (>25): " followed by big.
 
 set sum-result to sum(nums).

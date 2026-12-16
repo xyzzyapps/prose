@@ -10,7 +10,7 @@ import { ROLE_FILLERS, PHRASE_STOP } from '../core/Vocabulary.js';
 import { CorefExpr, OfPropertyExpr } from './AST.js';
 
 /**
- * `the number`, `the nearest number`, `the active admin`, `the name of X`,
+ * `the number`, `the active admin`, `the name of X`,
  * `the client's name`. Returns null if this `the` belongs to another form
  * (output of, parsed json, ...).
  * @param {import('./Parser.js').Parser} parser
@@ -19,13 +19,8 @@ export function parseTheReference(parser) {
   const saved = parser.pos;
   const theTok = parser._advance(); // consume "the"
 
-  // the nearest number / the number. `the number` is also the type slot in a
-  // taught verb; scope resolution decides if a local slot exists.
-  if (parser._check(TokenType.WORD, 'nearest')) {
-    parser._advance();
-    parser._match(TokenType.WORD, 'number');
-    return new CorefExpr('number', ['nearest', 'number'], theTok.line, theTok.column);
-  }
+  // `the number` is also the type slot in a taught verb; its resolution
+  // depends on whether a local slot exists.
   if (
     parser._check(TokenType.WORD, 'number') &&
     !(parser._peek(1)?.type === TokenType.WORD && parser._peek(1).value === 'of')

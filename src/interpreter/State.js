@@ -18,7 +18,8 @@ import {
 import { ProseError, RuntimeError, NameError, TypeError } from '../core/Errors.js';
 import { getProperty, setProperty } from '../core/Discourse.js';
 import { VerbDefinition as VerbDef } from '../core/Environment.js';
-import { ReturnSignal } from './Signals.js';
+import { ReturnSignal, BreakSignal, ContinueSignal, GotoSignal } from './Signals.js';
+import { containsAsync, assertMainThread } from './AsyncRuntime.js';
 import { Logger } from '../core/Logger.js';
 
 const logger = new Logger('state');
@@ -65,77 +66,9 @@ export class StateStatements {
     return initialValue;
   }
 
-  /** @param {Assignment} stmt */
-  _execAssignment(stmt) {
-    const value = this.evaluate(stmt.value);
-
-    this._mentionValue(value);
-    if (value instanceof DictionaryValue || value instanceof EntityValue) {
-      this.env.getDiscourse().registerEntity(value, stmt.entity ? null : stmt.target);
-    }
-    if (value instanceof ListValue && !stmt.entity && !stmt.indexExpr) {
-      this.env.getDiscourse().nameCollection(stmt.target, value);
-    }
-
-    if (stmt.indexExpr) {
-      const list = this.env.lookup(stmt.target);
-      if (!(list instanceof ListValue)) {
-        throw new TypeError(`"${stmt.target}" is not a List`, stmt.line, stmt.column);
-      }
-      const i = Math.trunc(this.toNumber(this.evaluate(stmt.indexExpr)));
-      const idx = i < 0 ? list.items.length + i : i;
-      if (idx < 0 || idx >= list.items.length) {
-        throw new RuntimeError(`Index ${i} out of range`, stmt.line, stmt.column);
-      }
-      const previous = list.items[idx];
-      list.items[idx] = value;
-      if (!this._valuesEqual(previous, value)) {
-        this.env.fireVarWatchers(stmt.target, list, this);
-      }
-      return value;
-    }
-
-    if (stmt.entity) {
-      const entity = this._resolveName(stmt.entity, stmt.line, stmt.column);
-      const previous = getProperty(entity, stmt.target);
-      if (!setProperty(entity, stmt.target, value)) {
-        throw new TypeError(`"${stmt.entity}" is not an entity`, stmt.line, stmt.column);
-      }
-      this.env.getDiscourse().registerEntity(entity);
-      if (!this._valuesEqual(previous, value)) {
-        this.env.fireWatchers(stmt.entity, stmt.target, entity, value, this);
-      }
-      logger.debug(`Set ${stmt.entity}'s ${stmt.target} = ${this.stringify(value)}`);
-    } else {
-      // Simple variable assignment: x is 30.
-      // Auto-declare if variable doesn't exist yet
-      const existing = this.env.lookup(stmt.target);
-      if (!existing) {
-        // Implicit declaration - create with appropriate type
-        this.env.define(stmt.target, value);
-        logger.debug(
-          `Implicitly declared ${value.typeName()} named ${stmt.target} = ${this.stringify(value)}`
-        );
-      } else {
-        this.env.set(stmt.target, value);
-        logger.debug(`Set ${stmt.target} = ${this.stringify(value)}`);
-      }
-
-      // Fire watchers only when the value actually changed
-      if (!this._valuesEqual(existing, value)) {
-        if (value instanceof EntityValue) {
-          this.env.fireWatchers(stmt.target, '*', value, value, this);
-        } else {
-          this.env.fireVarWatchers(stmt.target, value, this);
-        }
-      }
-    }
-
-    return value;
-  }
-
   /** @param {PrintStmt} stmt */
   _execPrint(stmt) {
+    assertMainThread(this, 'print', stmt.line, stmt.column);
     const value = this.evaluate(stmt.expression);
     const text = this.stringify(value);
     this._output(text);
@@ -146,6 +79,8 @@ export class StateStatements {
   _execVerbDef(stmt) {
     const verbDef = new VerbDef(stmt.name, stmt.params, stmt.body, this.env);
     verbDef.slots = stmt.slots;
+    verbDef.async = containsAsync(stmt.body);
+    verbDef.worker = stmt.isWorker === true;
     this.env.defineVerb(stmt.name, verbDef);
     logger.debug(`Defined verb "${stmt.name}" with params: ${stmt.params.join(', ')}`);
     return NULL;
@@ -319,23 +254,45 @@ export class StateStatements {
 
   /** @param {TryStmt} stmt */
   _execTry(stmt) {
+    let thrown = null;
     try {
       this._executeBlock(stmt.tryBlock);
     } catch (e) {
-      // Bind error to variable if specified
-      if (stmt.errorVar) {
-        const errMsg = e instanceof ProseError ? e.toString() : e.message;
-        this.env.define(stmt.errorVar, new TextValue(errMsg));
+      if (
+        e instanceof ReturnSignal ||
+        e instanceof BreakSignal ||
+        e instanceof ContinueSignal ||
+        e instanceof GotoSignal
+      ) {
+        thrown = e;
+      } else {
+        // Bind error to variable if specified
+        if (stmt.errorVar) {
+          const errMsg = e instanceof ProseError ? e.toString() : e.message;
+          this.env.define(stmt.errorVar, new TextValue(errMsg));
+        }
+        // execute catch block
+        const catchEnv = this.env.pushScope();
+        if (stmt.errorVar) {
+          const errMsg = e instanceof ProseError ? e.toString() : e.message;
+          catchEnv.define(stmt.errorVar, new TextValue(errMsg));
+        }
+        const catchInterp = this._child(catchEnv);
+        catchInterp.outputBuffer = this.outputBuffer;
+        try {
+          catchInterp._executeBlock(stmt.catchBlock);
+        } catch (ce) {
+          thrown = ce;
+        }
       }
-      // execute catch block
-      const catchEnv = this.env.pushScope();
-      if (stmt.errorVar) {
-        const errMsg = e instanceof ProseError ? e.toString() : e.message;
-        catchEnv.define(stmt.errorVar, new TextValue(errMsg));
-      }
-      const catchInterp = this._child(catchEnv);
-      catchInterp.outputBuffer = this.outputBuffer;
-      catchInterp._executeBlock(stmt.catchBlock);
     }
+    if (stmt.finallyBlock && stmt.finallyBlock.length > 0) {
+      try {
+        this._executeBlock(stmt.finallyBlock);
+      } catch (fe) {
+        thrown = fe;
+      }
+    }
+    if (thrown) throw thrown;
   }
 }

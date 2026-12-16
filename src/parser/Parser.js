@@ -50,6 +50,7 @@ import { parseVariableDecl, parseAssignTarget, parseMutation } from './StateForm
 import { parseDictionarySet, parseListAdd, parseQuery } from './CollectionForms.js';
 import { ExpressionCore } from './ExpressionCore.js';
 import { parseUnary, parsePostfix } from './Expressions.js';
+import { parseWaitStmt, parseTogetherStmt, parseWorkerDefinition } from './ConcurrencyForms.js';
 
 export class Parser extends ExpressionCore {
   constructor(tokens, options = {}) {
@@ -59,8 +60,6 @@ export class Parser extends ExpressionCore {
     this.recover = options.recover === true;
     this.verbSignatures = collectVerbSignatures(tokens);
     this.verbPhrases = collectVerbPhrases(this.verbSignatures);
-    /** Hyphenated verb phrases usable before `(` in expressions. */
-    this.callPhrases = this.verbPhrases;
     /** Spaced user-defined verb phrases usable as command-style statements. */
     this.commandPhrases = this.verbPhrases.filter((p) => !p.builtin);
     /** Two-slot `is-...` phrases usable infix (`x is divisible by y`). */
@@ -316,7 +315,22 @@ export class Parser extends ExpressionCore {
     return parseMutation(this);
   }
 
-  /** `result is expr.` */
+  /** `wait N seconds.` */
+  _parseWaitStmt() {
+    return parseWaitStmt(this);
+  }
+
+  /** `together ...` */
+  _parseTogetherStmt() {
+    return parseTogetherStmt(this);
+  }
+
+  /** `worker VERB slots ...` */
+  _parseWorkerDefinition() {
+    return parseWorkerDefinition(this);
+  }
+
+  /** `return expr.` */
   _parseResult() {
     return parseResult(this);
   }

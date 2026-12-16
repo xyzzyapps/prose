@@ -45,8 +45,8 @@ export function parseKeepStmt(parser) {
   if (!keepTok) return null;
   const sourceExpr = parser._parsePrimary();
   parser._skipNoise();
-  if (!parser._match(TokenType.WORD, 'filtered-by') && !parser._match(TokenType.WORD, 'where')) {
-    throw new SyntaxError('Expected filtered-by', keepTok.line, keepTok.column);
+  if (!parser._match(TokenType.WORD, 'where')) {
+    throw new SyntaxError('Expected "where" after keep source', keepTok.line, keepTok.column);
   }
   const condition = parser.parseExpression({ stopAtThen: true });
   parser._expectEnd();
@@ -79,25 +79,14 @@ export function parseUsing(parser) {
   const verbTok = parser._expect(TokenType.WORD);
   const verbName = verbTok.value;
 
-  // Skip "parse" or "process" or "handle" etc.
   parser._skipNoise();
-  if (parser._check(TokenType.WORD)) {
-    const actionWord = parser._current().value;
-    if (
-      actionWord === 'parse' ||
-      actionWord === 'process' ||
-      actionWord === 'handle' ||
-      actionWord === 'with'
-    ) {
-      parser._advance();
-    }
-  }
+  parser._expect(TokenType.WORD, 'parse');
 
   // Expect brace block
   const braceTok = parser._current();
   if (braceTok.type !== TokenType.BRACEBLOCK) {
     throw new SyntaxError(
-      `Expected { ... } block after "using ${verbName}", got ${braceTok.type}`,
+      `Expected { ... } block after "using ${verbName} parse", got ${braceTok.type}`,
       braceTok.line,
       braceTok.column
     );
@@ -130,7 +119,7 @@ export function parseTry(parser) {
 
   const tryBlock = parser.consumeBlock();
 
-  // Skip NEWLINEs before catch
+  // Skip NEWLINEs before catch/finally
   while (parser._check(TokenType.NEWLINE)) parser._advance();
 
   // Same-line form: `try stmt and catch ... stmt.` (the conjunction is optional).
@@ -142,25 +131,39 @@ export function parseTry(parser) {
     parser._advance();
   }
 
-  if (!parser._matchKw('catch')) {
-    throw new SyntaxError('Expected "catch" after try block', tryTok.line, tryTok.column);
-  }
-
-  // Optional: "the error" or "the error into err"
-  // Don't _skipNoise here - "the" could be the next word
+  let catchBlock = [];
   let errorVar = null;
-  if (parser._match(TokenType.WORD, 'the')) {
-    parser._match(TokenType.WORD, 'error');
-    if (parser._match(TokenType.WORD, 'into')) {
-      const errTok = parser._expect(TokenType.WORD);
-      parser._assertVarName(errTok.value, errTok);
-      errorVar = errTok.value;
+  let hasCatch = false;
+  if (parser._matchKw('catch')) {
+    hasCatch = true;
+    // Optional: "the error" or "the error into err"
+    // Don't _skipNoise here - "the" could be the next word
+    if (parser._match(TokenType.WORD, 'the')) {
+      parser._match(TokenType.WORD, 'error');
+      if (parser._match(TokenType.WORD, 'into')) {
+        const errTok = parser._expect(TokenType.WORD);
+        parser._assertVarName(errTok.value, errTok);
+        errorVar = errTok.value;
+      }
     }
+    catchBlock = parser.consumeBlock();
   }
 
-  const catchBlock = parser.consumeBlock();
+  while (parser._check(TokenType.NEWLINE)) parser._advance();
+  let finallyBlock = [];
+  if (parser._matchKw('finally')) {
+    finallyBlock = parser.consumeBlock();
+  }
 
-  return new TryStmt(tryBlock, catchBlock, errorVar, tryTok.line, tryTok.column);
+  if (!hasCatch && finallyBlock.length === 0) {
+    throw new SyntaxError(
+      'Expected "catch" or "finally" after try block',
+      tryTok.line,
+      tryTok.column
+    );
+  }
+
+  return new TryStmt(tryBlock, catchBlock, errorVar, tryTok.line, tryTok.column, finallyBlock);
 }
 
 /**

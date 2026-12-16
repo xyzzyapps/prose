@@ -8,12 +8,10 @@
  *   - Goto via label/jump
  *   - whenever reactive watchers
  *   - Dynamic code execution (execute)
- *   - Parenthesized side-note evaluation
  */
 
 import {
   VariableDeclaration,
-  Assignment,
   PrintStmt,
   IfStmt,
   WhileStmt,
@@ -36,20 +34,14 @@ import {
   TryStmt,
   ReadFileStmt,
   WriteFileStmt,
-  JsonParseExpr,
   LogicalExpr,
-  EnvVarExpr,
-  FetchExpr,
   RangeForStmt,
   PipeShellStmt,
   IncludeStmt,
-  MapExpr,
   FilterExpr,
-  SumExpr,
   AfterStmt,
   EveryStmt,
   DeleteFileStmt,
-  ListFilesExpr,
   MkdirStmt,
   ChdirStmt,
   CopyFileStmt,
@@ -64,7 +56,6 @@ import {
   CorefExpr,
   OfPropertyExpr,
   DictLiteralExpr,
-  KeepExpr,
   ThenExpr,
   InfixVerbExpr,
   UnaryExpr,
@@ -75,9 +66,9 @@ import {
   LiteralExpr,
   VariableExpr,
   PropertyAccessExpr,
+  ClosureExpr,
   BinaryOpExpr,
   CallExpr,
-  DictionaryAccessExpr,
 } from '../parser/AST.js';
 import {
   NumberValue,
@@ -89,7 +80,7 @@ import {
 } from '../core/Value.js';
 import { Environment } from '../core/Environment.js';
 import { RuntimeError, NameError } from '../core/Errors.js';
-import { ANAPHORS } from '../core/Discourse.js';
+import { ANAPHOR_WORDS } from '../core/Vocabulary.js';
 import { Logger } from '../core/Logger.js';
 import { registerBuiltins } from './Builtins.js';
 import {
@@ -102,17 +93,14 @@ import {
   execRenameFile,
   execTouchFile,
   execAppendFile,
-  evalListFiles,
 } from './FileOps.js';
 import { runShellCommand, execShellStmt, evalShellExpr, execPipeShell } from './ShellOps.js';
 import { callVerb, evalThen, evalInfixVerb } from './Verbs.js';
-import { evalJsonParse, evalEnvVar, evalFetch } from './Expressions.js';
 import { evalBinaryOp, evalLogical, evalUnary } from './Operators.js';
-import { evalMap, evalFilter, evalSum, evalKeep } from './Collections.js';
+import { evalFilter } from './Collections.js';
 import { evalLiteral } from './Literals.js';
 import {
   evalPropertyAccess,
-  evalDictionaryAccess,
   evalIndex,
   evalField,
   evalOfProperty,
@@ -126,6 +114,23 @@ import { execWhenever, execAfter, execEvery } from './Reactive.js';
 import { execKeep, execAlias, execWith } from './DiscourseOps.js';
 import { StateStatements } from './State.js';
 import { GotoSignal, ReturnSignal, BreakSignal, ContinueSignal } from './Signals.js';
+import {
+  containsAsync,
+  assertMainThread,
+  createClosureValue,
+  createRootContext,
+  createTask,
+  runInRootContext,
+} from './AsyncRuntime.js';
+import {
+  applyVerbBodyAsync,
+  callVerbAsync,
+  emitEventAsync,
+  evalAsync,
+  execAsync,
+  execBlockAsync,
+} from './AsyncEvaluator.js';
+import { startWorkerTask } from './WorkerRuntime.js';
 import * as path from 'node:path';
 
 const logger = new Logger('interpreter');
@@ -155,8 +160,9 @@ export class Interpreter extends StateStatements {
     this.pc = 0;
 
     // Builtins live in the root environment; child scopes inherit them
-    // through the scope chain.
-    if (!this.env.parent) registerBuiltins(this.env, this);
+    // through the scope chain. A second interpreter on an existing root
+    // shares the already-registered builtins.
+    if (!this.env.parent && !this.env.verbs.has('say')) registerBuiltins(this.env, this);
   }
 
   // -----------------------------------------------------------------------
@@ -169,6 +175,7 @@ export class Interpreter extends StateStatements {
    * @returns {{ output: string, result: Value }}
    */
   interpret(program) {
+    if (containsAsync(program)) return this.interpretAsync(program);
     this.outputBuffer = [];
     this.labelMap.clear();
     this.statements = program.statements;
@@ -212,6 +219,59 @@ export class Interpreter extends StateStatements {
   }
 
   /**
+   * Interpret a program with async task scheduling on the JS event loop.
+   * @param {Program} program
+   * @returns {Promise<{ output: string, result: Value }>}
+   */
+  async interpretAsync(program) {
+    const ctx = createRootContext(this);
+    return await runInRootContext(ctx, async () => {
+      this.outputBuffer = [];
+      this.labelMap.clear();
+      this.statements = program.statements;
+      if (!this.env.parent) this.env.limits.steps = this.maxSteps;
+      logger.debug(`Interpreting ${this.statements.length} statements asynchronously`);
+      this._registerLabels();
+      this.pc = 0;
+      while (this.pc < this.statements.length) {
+        const stmt = this.statements[this.pc];
+        this.pc++;
+        try {
+          await this.executeAsync(stmt);
+        } catch (e) {
+          if (e instanceof GotoSignal) {
+            const target = this.labelMap.get(e.labelName);
+            if (target === undefined) {
+              throw new RuntimeError(`Label "${e.labelName}" not found`, stmt.line, stmt.column);
+            }
+            this.pc = target;
+          } else if (e instanceof ReturnSignal) {
+            return { output: this.outputBuffer.join('\n'), result: e.value };
+          } else {
+            throw e;
+          }
+        }
+      }
+      return { output: this.outputBuffer.join('\n'), result: NULL };
+    });
+  }
+
+  /** @param {import('../parser/AST.js').Expr} expr */
+  evaluateAsync(expr) {
+    return evalAsync(this, expr);
+  }
+
+  /** @param {import('../parser/AST.js').Stmt} stmt */
+  executeAsync(stmt) {
+    return execAsync(this, stmt);
+  }
+
+  /** @param {import('../parser/AST.js').Stmt[]} statements */
+  _executeBlockAsync(statements) {
+    return execBlockAsync(this, statements);
+  }
+
+  /**
    * Evaluate an expression and return its value.
    * @param {import('../parser/AST.js').Expr} expr
    * @returns {Value}
@@ -231,34 +291,20 @@ export class Interpreter extends StateStatements {
         return evalBinaryOp(this, expr);
       case CallExpr:
         return evalCallExpr(this, expr);
-      case DictionaryAccessExpr:
-        return evalDictionaryAccess(this, expr);
+      case ClosureExpr:
+        return createClosureValue(this, expr);
       case ShellExpr:
         return evalShellExpr(this, expr);
-      case JsonParseExpr:
-        return evalJsonParse(this, expr);
       case LogicalExpr:
         return evalLogical(this, expr);
-      case EnvVarExpr:
-        return evalEnvVar(this, expr);
-      case FetchExpr:
-        return evalFetch(this, expr);
-      case MapExpr:
-        return evalMap(this, expr);
       case FilterExpr:
         return evalFilter(this, expr);
-      case SumExpr:
-        return evalSum(this, expr);
-      case ListFilesExpr:
-        return evalListFiles(this, expr);
       case CorefExpr:
         return evalCoref(this, expr);
       case OfPropertyExpr:
         return evalOfProperty(this, expr);
       case DictLiteralExpr:
         return evalDictLiteral(this, expr);
-      case KeepExpr:
-        return evalKeep(this, expr);
       case ThenExpr:
         return evalThen(this, expr);
       case InfixVerbExpr:
@@ -291,8 +337,6 @@ export class Interpreter extends StateStatements {
     switch (stmt.constructor) {
       case VariableDeclaration:
         return this._execVariableDecl(stmt);
-      case Assignment:
-        return this._execAssignment(stmt);
       case PrintStmt:
         return this._execPrint(stmt);
       case IfStmt:
@@ -416,6 +460,32 @@ export class Interpreter extends StateStatements {
     return callVerb(this, verbName, argExprs, line, column, implied);
   }
 
+  _callVerbAsync(verbName, argExprs, line, column, implied = null) {
+    return callVerbAsync(this, verbName, argExprs, line, column, implied);
+  }
+
+  /**
+   * Start an async user verb as a TaskValue.
+   */
+  _startVerbTask(verbName, def, args, line, column) {
+    return createTask(
+      this,
+      async () => await applyVerbBodyAsync(this, verbName, def, args, line, column),
+      verbName
+    );
+  }
+
+  /** Start a worker definition on a worker_thread. */
+  _startWorkerTask(verbName, def, args, line, column) {
+    return startWorkerTask(this, verbName, def, args, line, column);
+  }
+
+  /** Emit a host event and return a TaskValue resolving after handlers run. */
+  _emitEvent(eventName, payload, line, column) {
+    assertMainThread(this, 'emit-event', line, column);
+    return emitEventAsync(this, eventName, payload, line, column);
+  }
+
   /** Create a child interpreter for a nested scope. */
   _child(environment) {
     return new Interpreter(environment, { debug: this.debug });
@@ -439,7 +509,7 @@ export class Interpreter extends StateStatements {
   _resolveName(name, line, column) {
     if (!name) throw new NameError('Missing name', line, column);
     const lower = name.toLowerCase();
-    if (ANAPHORS.has(lower)) {
+    if (ANAPHOR_WORDS.has(lower)) {
       return this.env.getDiscourse().resolveAnaphor(lower, line, column, this.env.getCwd());
     }
     const found = this.env.lookup(name);

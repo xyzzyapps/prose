@@ -13,13 +13,9 @@ import { ForEveryStmt, RangeForStmt, WheneverStmt, AfterStmt, EveryStmt } from '
  */
 export function parseForEvery(parser) {
   parser._skipNoise();
-  if (parser._matchKw('for-every')) {
-    /* kebab */
-  } else {
-    if (!parser._matchKw('for')) return null;
-    parser._skipNoise();
-    if (!parser._matchKw('every')) return null;
-  }
+  if (!parser._matchKw('for')) return null;
+  parser._skipNoise();
+  if (!parser._matchKw('every')) return null;
   const varTok = parser._expect(TokenType.WORD);
   parser._skipNoise();
   parser._expect(TokenType.WORD, 'in');
@@ -37,13 +33,10 @@ export function parseForEvery(parser) {
  */
 export function parseRangeFor(parser) {
   parser._skipNoise();
-  let forTok = parser._matchKw('for-every');
-  if (!forTok) {
-    forTok = parser._matchKw('for');
-    if (!forTok) return null;
-    parser._skipNoise();
-    if (!parser._matchKw('every')) return null;
-  }
+  const forTok = parser._matchKw('for');
+  if (!forTok) return null;
+  parser._skipNoise();
+  if (!parser._matchKw('every')) return null;
 
   parser._expect(TokenType.WORD); // type name (number)
   const savedPos = parser.pos;
@@ -58,8 +51,7 @@ export function parseRangeFor(parser) {
   const toExpr = parser.parseExpression();
   const body = parser.consumeBlock();
 
-  // Use a variable name like "index" or the type name
-  return new RangeForStmt('_index', fromExpr, toExpr, body, forTok.line, forTok.column);
+  return new RangeForStmt(fromExpr, toExpr, body, forTok.line, forTok.column);
 }
 
 /**

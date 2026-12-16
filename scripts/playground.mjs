@@ -76,12 +76,12 @@ src.addEventListener('keydown', (e) => {
  * Parse and run a snippet with a fresh environment.
  * @param {string} source
  */
-function run(source) {
+async function run(source) {
   const interpreter = new Interpreter(new Environment(), { maxSteps: 200_000 });
   try {
     const tokens = new Lexer(source, '<playground>').tokenize();
     const program = new Parser(tokens).parse();
-    const result = interpreter.interpret(program);
+    const result = await interpreter.interpret(program);
     return { ok: true, output: result.output };
   } catch (e) {
     return { ok: false, error: e.message, line: e.line || 0 };
@@ -101,7 +101,7 @@ const server = http.createServer((req, res) => {
       body += chunk;
       if (body.length > MAX_BODY) req.destroy();
     });
-    req.on('end', () => {
+    req.on('end', async () => {
       let payload;
       try {
         payload = JSON.parse(body);
@@ -110,7 +110,7 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ ok: false, error: 'Expected JSON {source}' }));
         return;
       }
-      const result = run(String(payload.source ?? ''));
+      const result = await run(String(payload.source ?? ''));
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(result));
     });
