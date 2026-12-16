@@ -9,11 +9,21 @@ print greeting.
 
 Everything in code is lowercase.
 
+Prose has two independent runtimes that implement the same language:
+
+- `js/` - the JavaScript/Node.js runtime and CLI
+- `python/` - the Python runtime and CLI
+
+A shared Gherkin BDD suite in `features/` runs against both runtimes.
+
 ## Install and run
+
+### JavaScript runtime
 
 You need [Node.js](https://nodejs.org/) 20 or newer.
 
 ```bash
+cd js
 npm install
 node src/index.js examples/hello.prose
 ```
@@ -33,6 +43,31 @@ npm run build
 ./dist/prose.exe examples/hello.prose
 ```
 
+### Python runtime
+
+You need Python 3.10 or newer.
+
+```bash
+cd python
+python -m prose examples/hello.prose
+```
+
+Or use a virtual environment for development:
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m prose examples/hello.prose   # Windows
+.venv/bin/python -m prose examples/hello.prose       # Linux/macOS
+```
+
+The Python runtime also provides an interactive shell:
+
+```bash
+python -m prose
+```
+
+Runtime code in the Python package is pure standard library.
+
 ## Your first program
 
 Create a file called `hello.prose`:
@@ -47,10 +82,16 @@ otherwise
     print "Hello, stranger.".
 ```
 
-Run it:
+Run it from the `js/` folder:
 
 ```bash
 node src/index.js hello.prose
+```
+
+Or from the `python/` folder:
+
+```bash
+python -m prose hello.prose
 ```
 
 ## Variables and values
@@ -358,6 +399,45 @@ worker show a text
 print await show("hello").
 ```
 
+## Calling JavaScript or Python from Prose
+
+Each runtime has an explicit host bridge for registering host functions and values and for calling Prose verbs from host code. Prose values map to host primitives/lists/dictionaries; host functions can be sync or async.
+
+JavaScript:
+
+```js
+import { createRuntime } from './js/src/host.js';
+
+const runtime = createRuntime();
+runtime.registerFunction('js-add', (a, b) => a + b);
+runtime.registerValue('config', { name: 'Ada', scores: [1, 2, 3] });
+runtime.registerModule(Math, 'math-', ['max']);
+
+const result = runtime.runSync('print js-add(2, 3).\n');
+// or: const result = await runtime.runAsync(source);
+runtime.callVerb('double', 21);
+await runtime.callVerbAsync('slow-verb', 41);
+```
+
+Python:
+
+```python
+from prose.host import Runtime
+import math
+
+runtime = Runtime()
+runtime.register_function("py-add", lambda a, b: a + b)
+runtime.register_value("config", {"name": "Ada", "scores": [1, 2, 3]})
+runtime.register_module(math, prefix="math-", names=["sqrt"])
+
+result = runtime.run_sync('print py-add(2, 3).\n')
+# or: result = asyncio.run(runtime.run_async(source))
+runtime.call_verb("double", 21)
+asyncio.run(runtime.call_verb_async("slow-verb", 41))
+```
+
+Prose can call host functions with canonical calls (`js-add(2, 3)`, `py-add(2, 3)`). Host code can call Prose verbs (`callVerb`/`call_verb`, `callVerbAsync`/`call_verb_async`), read/write variables, and receive Prose closures as host callables. See `features/host.feature` and the shared BDD suite in `features/`.
+
 ## Comments and decoration
 
 Lines starting with `#` are comments:
@@ -379,15 +459,32 @@ Markdown inside strings and commands is kept as literal text.
 
 - [TUTORIAL.md](TUTORIAL.md) - a beginner-friendly step-by-step tour
 - [SPEC.md](SPEC.md) - the complete language reference and internals for advanced users and agents
-- [examples/](examples/) - runnable example programs, including `async_concurrency.prose`
+- [features/](features/) - shared Gherkin BDD feature suite run by both runtimes
+- [js/examples/](js/examples/) - JavaScript runtime example programs
+- [python/examples/](python/examples/) - Python runtime example programs
 
 ## Development
 
+JavaScript runtime:
+
 ```bash
+cd js
+npm install
 npm test
 npm run lint
 npm run format
 ```
+
+Python runtime (standard library only):
+
+```bash
+cd python
+python -m venv .venv
+.venv/Scripts/python -m unittest discover -s tests -t .   # Windows
+.venv/bin/python -m unittest discover -s tests -t .       # Linux/macOS
+```
+
+Both test suites execute the same shared BDD scenarios in `features/`; there is no duplicated language test suite per runtime. Only the thin runners and runtime-specific step adapters differ.
 
 ## License
 

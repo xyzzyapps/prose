@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "description": "Prose programming language — code that reads like English",
   "author": "Xyzzy Apps <xyzzyapps@gmail.com>",
-  "main": "src/index.js",
+  "main": "src/host.js",
   "bin": {
     "prose": "./src/index.js"
   },
@@ -38,11 +38,7 @@
   "files": [
     "src",
     "examples",
-    "README.md",
-    "TUTORIAL.md",
-    "SPEC.md",
     "CHANGELOG.md",
-    "CONTRIBUTING.md",
     "SECURITY.md",
     "LICENSE"
   ],

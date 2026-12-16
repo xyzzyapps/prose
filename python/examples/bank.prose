@@ -1,0 +1,30 @@
+# Bank Transaction Log - Complete Prose Program
+# Demonstrates dictionaries, entities, mutation, whenever blocks,
+# dynamic substitution, and goto loops.
+
+a dictionary named risk-registry exists.
+inside risk-registry, "Overdraft" maps to "HIGH RISK".
+inside risk-registry, "Standard" maps to "LOW RISK".
+
+an account named primary exists.
+set primary's balance to 500.
+set primary's owner to "Bob".
+
+a text named warning-log exists as follows until EndLog
+    =========================================
+    CRITICAL: Account values dropped below 0.
+    Investigation mandatory.
+    =========================================
+EndLog
+
+label "Transaction Start".
+print "Initializing daily financial verification processing."
+
+whenever primary's balance changes
+    if primary's balance is less than 0
+        print warning-log.
+        print "Status evaluation: " followed by (dict-get(risk-registry, "Overdraft")).
+        jump to the label "Transaction Start".
+
+# Triggering an adjustment - this will trigger the Whenever block
+lower primary's balance by 600.

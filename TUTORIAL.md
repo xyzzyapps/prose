@@ -4,12 +4,20 @@ This tutorial teaches Prose from scratch. You do not need any previous programmi
 
 Prose is a language that reads like English. You write one sentence per statement. Indentation shows which statements belong to a block, like `if` or `while`. Everything in code is lowercase.
 
+There are two runtimes: the JavaScript runtime in `js/` and the Python runtime in `python/`. The language is the same in both.
+
 ## 1. Running a program
 
-Open a terminal and start the interactive shell:
+Using the JavaScript runtime, open a terminal in `js/` and start the interactive shell:
 
 ```bash
 node src/index.js
+```
+
+Using the Python runtime, open a terminal in `python/` and run:
+
+```bash
+python -m prose
 ```
 
 Type a statement and press Enter:
@@ -20,10 +28,11 @@ print "Hello, World".
 
 Type `.exit` to leave the shell.
 
-To run a file, save your code in a file ending with `.prose` and run:
+To run a file, save your code in a file ending with `.prose` and run one of:
 
 ```bash
-node src/index.js my-program.prose
+node src/index.js my-program.prose   # from js/
+python -m prose my-program.prose     # from python/
 ```
 
 Periods at the end of statements are optional, but they make code easier to read.
@@ -584,4 +593,4 @@ Inside the interactive shell, commands starting with a dot change settings:
 | Worker           | `worker compute a number` … `await compute(21).`                       |
 | Main thread      | `await on main thread` …                                               |
 
-When you're ready for the full reference, see [SPEC.md](SPEC.md).
+When you're ready for the full reference, see [SPEC.md](SPEC.md). For host-language integration, see the JavaScript `js/src/host.js` and Python `prose/host.py` APIs and the shared BDD feature suite in `features/`.

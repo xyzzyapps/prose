@@ -76,6 +76,9 @@ import {
   EntityValue,
   ListValue,
   DictionaryValue,
+  TaskValue,
+  TimerValue,
+  SubscriptionValue,
   NULL,
 } from '../core/Value.js';
 import { Environment } from '../core/Environment.js';
@@ -493,6 +496,9 @@ export class Interpreter extends StateStatements {
 
   _mentionValue(val) {
     if (!val) return;
+    if (val instanceof TaskValue || val instanceof TimerValue || val instanceof SubscriptionValue) {
+      return;
+    }
     const d = this.env.getDiscourse();
     d.mentionScalar(val);
     if (val instanceof ListValue) {

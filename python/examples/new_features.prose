@@ -1,0 +1,76 @@
+# Comprehensive test of all new features
+
+# --- Arithmetic Expressions ---
+a number named x exists.
+set x to 5 plus 3.
+print "5 + 3 = " followed by x.
+
+a number named y exists.
+set y to 10 minus 4.
+print "10 - 4 = " followed by y.
+
+a number named z exists.
+set z to 3 times 7.
+print "3 * 7 = " followed by z.
+
+a number named w exists.
+set w to 20 divided by 4.
+print "20 / 4 = " followed by w.
+
+# --- Comparisons ---
+a number named score exists.
+set score to 85.
+
+if score is greater than or equal to 80
+    print "Grade: A".
+otherwise if score is greater than or equal to 70
+    print "Grade: B".
+otherwise if score is greater than or equal to 60
+    print "Grade: C".
+otherwise
+    print "Grade: F".
+
+# --- Logic operators ---
+a number named a exists.
+set a to 10.
+
+a number named b exists.
+set b to 20.
+
+if a is greater than 5 and b is less than 30
+    print "Both conditions true".
+
+if a is less than 5 or b is greater than 15
+    print "At least one condition true".
+
+# --- Equality ---
+if score is equal to 85
+    print "Score equals 85".
+
+if score is not equal to 100
+    print "set Score to not 100".
+
+# --- File I/O ---
+write "Hello from Prose file I/O!" to the file "test_output.txt".
+
+a text named file-content exists.
+read the file "test_output.txt" into file-content.
+print "File content: " followed by file-content.
+delete the file "test_output.txt".
+
+# --- JSON Parsing ---
+a text named json-source exists.
+set json-source to "{\"name\": \"Alice\", \"age\": 30, \"skills\": [\"coding\", \"design\"]}".
+
+a dictionary named parsed exists.
+set parsed to parse-json(json-source).
+
+print "JSON name: " followed by (dict-get(parsed, "name")).
+
+# --- Try/Catch ---
+try
+    execute the shell command `nonexistent-command-xyz`.
+catch the error into err-msg
+    print "Caught error: " followed by err-msg.
+
+print "Program continues after error handling".

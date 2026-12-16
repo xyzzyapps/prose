@@ -1,0 +1,31 @@
+# Variables and Types Example
+# Demonstrates all basic Prose data types.
+
+# Numbers
+a number named age exists.
+set age to 30.
+print "set Age to " followed by age.
+
+# Text
+a text named name exists.
+set name to "Alice".
+print "set Name to " followed by name.
+
+# Entity (object)
+a user named alice exists.
+set alice's age to 25.
+set alice's role to "Administrator".
+print alice's role.
+
+# List
+a list named staff exists.
+staff contains alice.
+
+# Dictionary
+a dictionary named capitals exists.
+inside capitals, "France" maps to "Paris".
+inside capitals, "Japan" maps to "Tokyo".
+
+a text named destination exists.
+set destination to dict-get(capitals, "Japan").
+print "The capital of Japan is " followed by destination.

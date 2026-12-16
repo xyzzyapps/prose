@@ -1,0 +1,42 @@
+# Anaphora, keep, entity graph, and taught verbs
+
+set u1 to dictionary of type is "User" and status is "Active" and role is "Admin" and name is "Alice" and balance is 10.
+print the name of the active admin.
+call the active admin the current client.
+print it's name.
+set the current client's balance to 250.
+print the balance of u1.
+
+a list named admins exists.
+admins contains dictionary of type is "User" and role is "Admin" and name is "Ada".
+admins contains dictionary of type is "User" and role is "Admin" and name is "Bob".
+admins contains dictionary of type is "User" and role is "Admin" and name is "Cara".
+print the name of the first admin.
+print the name of the third admin.
+print the name of the last admin.
+
+split("a/b", "/").
+print the first splitted value and the second splitted value.
+
+split("a/b", "/") then uppercase() then join("-").
+print.
+print ("hello" | uppercase() | reverse()).
+
+to shout a text
+    return uppercase(trim(the text)).
+print shout("  hi  ").
+
+a list named scores exists.
+scores contains 1, 2, and 9.
+keep scores where each > 5.
+print those.
+print others.
+
+to settle a client
+    set the client's balance to 0.
+    print "Settled " followed by the client's name.
+
+settle the current client.
+
+1. print here.
+2. print the number.

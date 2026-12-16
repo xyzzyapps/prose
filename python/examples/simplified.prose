@@ -1,0 +1,52 @@
+# Simplified Prose Demo - New Features
+
+# --- Implicit variable declaration ---
+# No need for "A Number named x exists." - just assign!
+set x to 42.
+print "set X to ${x}".
+
+set name to "Prose".
+print "Hello, ${name}!".
+
+# --- Map: transform every item ---
+to double a number
+    return the number times 2.
+
+a list named numbers exists.
+numbers contains 1, 2, 3, 4, and 5.
+
+a list named doubled exists.
+set doubled to map(numbers, double).
+print "Doubled: " followed by doubled.
+
+# --- Filter: keep items where condition ---
+a list named big exists.
+set big to filter(numbers, each > 2).
+print "Big: " followed by big.
+
+# --- Sum ---
+a number named total exists.
+set total to sum(numbers).
+print "Sum: " followed by total.
+
+# --- Whenever on plain variable ---
+whenever x changes
+    print "X changed to ${x}!".
+
+set x to 100.
+
+# --- File ops ---
+write "test data" to the file "test_simplify.txt".
+print "File written".
+
+a text named read-back exists.
+read the file "test_simplify.txt" into read-back.
+print "Read: " followed by read-back.
+
+delete the file "test_simplify.txt".
+print "File deleted".
+
+# --- List directory ---
+a list named dir-files exists.
+set dir-files to list-files(".").
+print "Files in current dir: " followed by dir-files.

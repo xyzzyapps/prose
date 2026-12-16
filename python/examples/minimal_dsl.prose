@@ -1,0 +1,16 @@
+# Minimal test for DSL + Shell
+
+to testVerb a text
+    print "Verb called with: " followed by "${text}".
+
+using testVerb parse {
+    hello world
+    from dsl
+}
+
+execute the shell command `echo SH_TEST`.
+
+a text named x exists.
+set x to `echo captured`.
+
+print "set X to " followed by x.

@@ -1,0 +1,33 @@
+# All New Features Demo
+
+# --- String Interpolation ---
+a text named name exists.
+set name to "Alice".
+a number named age exists.
+set age to 30.
+print "Hello, ${name}! You are ${age} years old".
+
+# --- Environment Variables ---
+a text named home exists.
+set home to env("USERPROFILE").
+print "User home: " followed by home.
+
+# --- String Builtins (via function calls) ---
+a text named shout exists.
+set shout to uppercase("hello world").
+print shout.
+
+a text named quiet exists.
+set quiet to lowercase("HELLO WORLD").
+print quiet.
+
+# --- For-Range Loop ---
+print "Counting 1 to 5:".
+for every number from 1 to 5
+    print each.
+
+# --- Pipe Shell ---
+run the shell command `echo hello` and pipe to `findstr hello`.
+
+# --- Include ---
+include "examples/hello.prose".

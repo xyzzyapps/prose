@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prose-lang"
+version = "3.0.0"
+description = "Prose programming language - Python runtime"
+requires-python = ">=3.10"
+license = { text = "PolyForm-Noncommercial-1.0.0" }
+authors = [{ name = "Xyzzy Apps", email = "xyzzyapps@gmail.com" }]
+
+[project.scripts]
+prose-py = "prose.cli:main"
+
+[tool.setuptools]
+packages = ["prose"]

@@ -1,0 +1,30 @@
+# String, list, dictionary, file, and shell builtins
+
+a text named greeting exists.
+set greeting to uppercase("hello prose").
+print greeting.
+
+a text named piece exists.
+set piece to substr("abcdef", 2, 3).
+print piece.
+
+a list named letters exists.
+letters contains "c", "a", and "b".
+print sort(letters).
+print join(letters, ",").
+
+a dictionary named capitals exists.
+inside capitals, "France" maps to "Paris".
+inside capitals, "Japan" maps to "Tokyo".
+print keys(capitals).
+print haskey(capitals, "France").
+
+write "line1" to the file "_esh_tmp.txt".
+append "line2" to the file "_esh_tmp.txt".
+print cat("_esh_tmp.txt").
+print fileexists("_esh_tmp.txt").
+print isfile("_esh_tmp.txt").
+delete the file "_esh_tmp.txt".
+
+set out to `echo shell-ok`.
+print out.

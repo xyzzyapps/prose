@@ -16,8 +16,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: js/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm ci
+        working-directory: js
       - run: npm test
+        working-directory: js
+      - run: python -m unittest discover -s tests -t .
+        working-directory: python
 
   build:
     strategy:
@@ -36,9 +44,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - name: Install JS dependencies
+        working-directory: js
+        run: bun install
       - name: Build standalone executable
         shell: bash
-        run: bun build --compile src/index.js --outfile "dist/${{ matrix.asset }}"
+        working-directory: js
+        run: bun build --compile src/index.js --outfile "../dist/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}

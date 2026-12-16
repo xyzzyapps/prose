@@ -1,10 +1,12 @@
 # Prose Language Specification (SPEC.md)
 
-This document is the normative description of Prose for advanced users, implementers, and agents implementing, generating, or reviewing Prose. It covers the complete grammar, runtime semantics, architecture diagrams, error handling, and internal mechanisms. The implementation in `src/` is the reference.
+This document is the normative description of Prose for advanced users, implementers, and agents implementing, generating, or reviewing Prose. It covers the complete grammar, runtime semantics, architecture diagrams, error handling, host interop, and internal mechanisms. Prose has two reference runtimes that implement the same language: JavaScript/Node.js in `js/` and Python in `python/`. The shared Gherkin BDD suite in `features/` is the cross-runtime conformance suite.
 
 ## 1. Overview
 
 Prose is a declarative, sentence-oriented programming language. Statements are sentences or commands. Blocks are indentation-based. There is one language surface: lowercase English sentences with explicit calls and grouping.
+
+The JavaScript runtime (`js/`) runs on Node.js 20+ using ESM modules. The Python runtime (`python/`) targets Python 3.10+ using only the standard library. Both expose CLI/REPL entry points and explicit host bridges (`js/src/host.js`, `python/prose/host.py`) for registering host functions/values and calling Prose verbs from host code. Sync programs stay synchronous in both runtimes; programs containing async forms opt into each host's event loop (`Promise`/Node event loop in JS, coroutine/`asyncio` in Python).
 
 Multi-word verb names are hyphenated (`is-divisible-by`, `transfer-money`). Because verb signatures are collected before parsing, a declared user hyphenated verb can also be written as its spaced phrase in command-call position (`transfer money 5 from 1 to 2.`), and a two-slot `is-...` verb forms an infix comparison (`is divisible by`). Function calls keep their canonical hyphenated names (`transfer-money(5, 1, 2)`). The longest matching declared phrase wins.
 
@@ -577,7 +579,7 @@ set job to start compute(21).
 print await job.
 ```
 
-- `worker VERB [slots]` defines a verb whose calls execute on a real `worker_threads` thread. Calling it returns a Task.
+- `worker VERB [slots]` defines a verb whose calls execute on a separate thread. Calling it returns a Task. The JavaScript runtime uses `worker_threads`; the Python runtime uses an isolated Python thread with its own interpreter, environment, and asyncio event loop.
 - Arguments are copied into the worker and the return value is copied back. Supported serialized values: number, text, list, dictionary, and `nothing`. Entities, functions, tasks, timers, and subscriptions raise `RuntimeError` when passed or returned.
 - A worker starts with a fresh Prose environment containing builtins, sharing the parent's current working directory at call time. It cannot read or mutate enclosing variables or main-thread discourse state.
 - Worker errors propagate to the awaiting task; errors raised inside the worker (including `ThreadAffinityError`) keep their kind where representable, otherwise as `RuntimeError` with `Worker "VERB" failed: ...`.
@@ -605,7 +607,8 @@ print await show("hi").
 - **Scoping**: lexical scope chain; verb executions create child scopes; assignment updates captured variables; variables/functions cannot collide in a scope.
 - **Truthiness**: number non-zero; text non-empty; list/dict non-empty; entity/function always true; shell result exit code 0; task running/done; timer/subscription active; null/cancelled handles false.
 - **List mapping**: a verb whose first input is scalar maps element-wise when its first argument is a List. User verbs map when the first slot is neither `list` nor `dictionary`; native verbs opt in explicitly with `mapsOverList` metadata.
-- **Concurrency**: async forms run tasks on the Node event loop with task context propagated via `AsyncLocalStorage`. Cancellation is cooperative: cancelling a task aborts its pending waits and child tasks, allows `finally` cleanup to settle, then raises `CancelledError`. `together` provides structured waiting/cancellation for child tasks. Host events are in-process and main-thread-only.
+- **Concurrency**: async forms run tasks on the host event loop. JavaScript propagates task context via `AsyncLocalStorage` and uses `AbortController`; Python uses `asyncio` tasks and `contextvars.ContextVar` with cooperative cancellation events. Both runtimes preserve the same semantics: cancelling a task aborts pending waits and child tasks, allows `finally` cleanup to settle, then raises `CancelledError`. `together` provides structured waiting/cancellation for child tasks. Host events are in-process and main-thread-only.
+- **Host interop**: each runtime exposes a symmetric host bridge. Registered host functions become native Prose verbs; host primitives/lists/dictionaries are converted to Prose values and back; host code can call Prose verbs (sync or async), read/write variables, and receive Prose closures as callable values. JS async host functions return Promises; Python async host functions return awaitables/coroutines.
 - **Reactive**: `whenever` fires synchronously on actual value changes in entity properties, dictionaries, or variables; recursion limited to 100.
 - **Limits**: while loop 10,000 iterations; `every` 100; watcher nesting 100; execution steps 1,000,000 per run; shell timeout 30 s; fetch timeout 15 s; division by zero RuntimeError.
 
@@ -620,18 +623,23 @@ print await show("hi").
   -> Lexer (skips decorative markdown/HTML; block comments)
   -> Tokens
   -> Parser (signature/phrase pre-pass + AST, including concurrency forms)
-  -> Interpreter (sync evaluator)
-     or AsyncEvaluator + AsyncRuntime (event-loop tasks, timers, events)
+  -> JS runtime: Interpreter (sync)
+     or AsyncEvaluator + AsyncRuntime (Node event loop, AsyncLocalStorage)
      or WorkerRuntime (worker_threads copy in/out)
+  -> Python runtime: Interpreter (sync)
+     or async_evaluator + async_runtime (asyncio, contextvars)
+     or worker (isolated thread + main-thread bridge)
   -> Output
 ```
 
 ### 7.2 Component Diagram
 
+The two runtimes mirror the same pipeline from lexer -> AST parser -> interpreter with shared language semantics. The JS component diagram below is representative; the Python package implements the same stages in `python/prose/` (`lexer.py`, `parser.py`, `ast_nodes.py`, `interpreter.py`, `async_runtime.py`, `async_evaluator.py`, `worker.py`, `builtins.py`, `host.py`, `shell.py`, `cli.py`).
+
 ```text
 ┌──────────────────────────────────────────────┐
-│                  src/index.js                 │
-│              (Entry point / CLI)              │
+│              src/index.js (JS CLI)            │
+│              or prose/cli.py (Python CLI)     │
 └──────┬──────────────────────────┬────────────┘
        │                          │
        ▼                          ▼
@@ -682,7 +690,7 @@ print await show("hi").
 
 ### 7.3 Key Design Decisions
 
-1. Core interpreter is zero-dependency (Node builtins only); REPL UI deps are shell-only.
+1. Two zero-dependency runtime cores (Node builtins in JS; Python standard library in Python); REPL UI deps are JS-shell-only.
 2. Recursive-descent parser with statement pattern matching and error recovery (REPL only).
 3. Python-style indentation via lexer INDENT/DEDENT.
 4. One language surface; hyphenated verb names expand to spaced phrases through the parse-time signature table.
@@ -693,7 +701,9 @@ print await show("hi").
 9. Runtime state (cwd, step budget, discourse, async runtime, event listeners) lives on root Environment/discourse, not process globals.
 10. Failed shell command statements throw Prose errors so `try`/`catch` handles them uniformly with other runtime errors.
 11. Sync programs stay synchronous; async forms opt into the event-loop evaluator. Async evaluator delegates sync subtrees to the sync evaluator rather than duplicating every operator.
-12. Workers always run real `worker_threads` with copied values; main-thread-only operations are guarded by `ThreadAffinityError` and bridged explicitly with `on main thread`.
+12. Workers isolate environments with copied values; JS uses `worker_threads`, Python uses isolated threads. Main-thread-only operations are guarded by `ThreadAffinityError` and bridged explicitly with `on main thread`.
+13. Host interop is explicit and symmetric in both runtimes; no arbitrary global evaluation is implied by default.
+14. Cross-runtime conformance lives in shared Gherkin BDD files under `features/`, executed by both runtime test runners, while host-specific tests stay in each runtime's suite.
 
 ---
 
@@ -719,14 +729,15 @@ Errors carry line/column. In file mode a parse error aborts. In REPL recover mod
 2. **No first-class boolean type**: comparisons yield Number 1/0.
 3. **Goto**: labels/jumps are top-level only.
 4. **Parse-time variables**: the pre-pass collects verb signatures and phrase table; variable existence is resolved in lexical runtime scopes (unknown names raise runtime `NameError` unless used as reference phrases).
-5. **Concurrency is cooperative and single-process**: async forms are scheduled on the Node.js event loop. A task only observes cancellation at `wait`/await/worker/timer suspension points; CPU-bound synchronous loops block the loop and cannot be interrupted.
-6. **Worker value boundary**: values crossing worker threads are limited to number, text, list, dictionary, and `nothing`; entities/functions/handles are rejected and non-serializable worker locals are omitted from `on main thread` copies. Copies are snapshots, so mutations inside `on main thread` do not update worker locals.
+5. **Concurrency is cooperative and single-process**: async forms are scheduled on the host event loop (Node.js in JS; `asyncio` in Python). A task only observes cancellation at `wait`/await/worker/timer suspension points; CPU-bound synchronous loops block the loop and cannot be interrupted.
+6. **Worker value boundary**: values crossing workers are limited to number, text, list, dictionary, and `nothing`; entities/functions/handles are rejected and non-serializable worker locals are omitted from `on main thread` copies. Copies are snapshots, so mutations inside `on main thread` do not update worker locals. JS workers use `worker_threads`; Python workers use isolated threads subject to the GIL.
 7. **Async forms in dynamic code**: `execute the text inside ...` and `include` run through the synchronous block executor, so async forms inside dynamically loaded code are not supported.
-8. **HTTP fetch via subprocess**: requires `node` on PATH; 15 s timeout.
+8. **HTTP fetch**: JS uses a Node subprocess with a 15 s timeout; Python uses `urllib.request` with a 15 s timeout.
 9. **`every`**: caps at 100 iterations.
 10. **Markdown scope**: decorative, single-line wrappers around words/phrases; blockquotes/fences/tables are comments; literal inside strings/commands/heredocs/braces.
 11. **Legacy syntax removed**: `is` assignment, `=` assignment, `result is`, natural wrappers, parenthesized statement side-notes, `&fn` sigils, and the former compound lowering surface (`age-greater-than`, etc.) are not accepted.
 12. **Verb phrase scope**: only declared user hyphenated verbs expand in command style, and two-slot `is-...` verbs expand infix. Function calls use canonical names. Variables/properties/types remain single identifiers. `each` is the contextual list/loop item variable; `_` is no longer an anaphor.
+13. **Host interop is explicit**: only functions and values registered through `js/src/host.js` or `python/prose/host.py` are visible to Prose; both runtimes support sync and async host callables and Prose-callable callbacks.
 
 ---
 
@@ -772,7 +783,7 @@ finally
     print "done".
 ```
 
-See `examples/` for more.
+See `js/examples/` and `python/examples/` for more.
 
 ---
 
@@ -818,88 +829,89 @@ In file mode a parse error aborts. In REPL recover mode the parser skips to the 
 - `WorkerRuntime.js` spawns `Worker` threads with `WorkerEntry.js`, serializes AST values through `WorkerCodec.js`, tracks main-thread request tasks, cancels/terminates workers on abort, and maps worker errors back to `RuntimeError`/`ThreadAffinityError`. `WorkerEntry.js` builds a fresh Interpreter/runtime with `isWorker = true`, resolves worker values, and exposes a `runtime.onMainThread` bridge that serializes the block AST plus copies of serializable worker-local variables, posts them to the main thread, and awaits responses.
 - Main-thread request handlers instantiate an Interpreter over the main root environment (builtins already registered on root), optionally with a child scope holding copied worker variables, and share the main output buffer; `on main thread` blocks catch `ReturnSignal` as the block result on both sides.
 
+### 11.10 Python runtime
+
+- `python/prose/` is a pure-standard-library implementation of the same language. `lexer.py` + `markdown.py` mirror the JS tokenizer and decorative markdown rules; `ast_nodes.py` + `parser.py` implement the same grammar, signature/phrase pre-pass, backtracking, and recover mode; `interpreter.py` implements the synchronous evaluator; `builtins.py` registers the same native verbs.
+- `Interpreter.interpret(program)` returns a `Result` for synchronous programs and a coroutine for programs containing async forms; `interpret_async(program)` always returns an awaitable. The host API exposes `Runtime.run_sync(source)` and async `Runtime.run_async(source)` so embedding code has a canonical async path.
+- `async_runtime.py` uses `asyncio` tasks, `contextvars.ContextVar` task contexts, cooperative `asyncio.Event` cancellation, and host-loop timers. `async_evaluator.py` mirrors the JS async evaluator (`await`, `start`, `together`, `wait`, `schedule`, `listen`, `on main thread`, `finally`) and delegates sync subtrees to the sync evaluator.
+- `worker.py` runs worker definitions on isolated Python threads, each with its own interpreter, environment, and asyncio event loop. `copy_worker_value` deep-copies only number/text/list/dictionary/`nothing`; `on main thread` posts a coroutine request to the main event loop with a snapshot of serializable worker locals via `asyncio.run_coroutine_threadsafe`; main-thread-only guards use the same `ThreadAffinityError`.
+- `shell.py` provides `Shell.run_file`/`execute_code` (source preservation on errors) and `cli.py` provides `python -m prose` (file execution, debug, basic REPL). Python workers are threads subject to the GIL; CPU parallelism is not guaranteed, but isolation and concurrency semantics match the JS model.
+
+### 11.11 Host bridges
+
+- **JavaScript (`js/src/host.js`)**: `toProseValue`/`fromProseValue` convert primitives, booleans, arrays, plain objects, functions, and Prose function/task values. `makeHostDefinition` wraps a JS function as a native verb; Promise-returning JS functions resolve to Prose values. `registerFunction`, `registerValue`, and `registerModule` register into an `Environment`; `ProseRuntime`/`createRuntime` manages an interpreter and exposes `run`, `runSync`, `runAsync`, `callVerb`, `callVerbAsync`, `getVariable`, and `setVariable`. Prose `FunctionValue`s passed to JS become callable JS functions that invoke the Prose verb and convert the result back.
+- **Python (`python/prose/host.py`)**: `py_to_value`/`value_to_py` convert `None`, booleans, numbers, strings, lists/tuples/sets, dicts, callables, and Prose values; `make_host_definition` wraps Python callables as native verbs; awaitable results from async Python callables are awaited and converted. `register_function`, `register_value`, `register_module`, and `Runtime` mirror the JS API with `run_sync`, `run_async`, `call_verb`, `call_verb_async`, `get_variable`, and `set_variable`.
+- Both bridges are explicit: only registered functions/values are visible to Prose. Host errors become Prose `RuntimeError` (Prose errors are preserved); async host functions require a host `await` or async API call. Conversion and interop scenarios live in `features/host.feature` and run in both runtimes.
+
+### 11.12 Shared BDD feature suite
+
+- `features/*.feature` is the single shared test suite. It contains Gherkin Feature/Scenario files using Given/When/Then steps with `"""` doc strings for multiline Prose programs and expected outputs. Both `js/test/test_bdd.js` (node:test) and `python/tests/test_bdd.py` (unittest) parse the same files and execute every scenario against their runtime; no mirrored per-runtime language unit suites are kept.
+- Supported steps include: `Given a Prose program` (source and optional UTF-8 BOM), `Given a host bridge` / host function/value/module registration, `Given a temporary working directory` / file setup, `When the program runs` (normal, recover mode, step limit, debug tracing, synchronous host run), tokenization, REPL execution/completion, shell file runs, host verb calls, `Then the output is ...` / contains / does not contain, `Then the result is ...`, error assertions (`it fails with`, `it succeeds`), trace/completion/shell/file/process-cwd assertions, and version metadata checks.
+- Scenarios cover shared language semantics, markdown, errors, closures, tasks, timers, events, cancellation, `finally`, workers, main-thread affinity, filesystem/shell behavior, REPL/completion, host interop, and engine limits. Runtime-specific step glue stays in the two BDD runners so scenarios remain non-duplicated; CI runs both runners so the two runtimes stay in parity.
+
 ---
 
 ## 12. Project Structure
 
 ```text
 prose/
-├── src/
-│   ├── index.js              CLI entry point (REPL or file)
-│   ├── core/
-│   │   ├── Value.js          Values: number, text, entity, list, dictionary, null, function, shell result, task, timer, subscription
-│   │   ├── Environment.js    Lexical scopes, single namespace collision checks
-│   │   ├── Errors.js         SyntaxError, RuntimeError, NameError, TypeError, CoreferenceError, CancelledError, ThreadAffinityError
-│   │   ├── Discourse.js      Anaphora and entity-graph state
-│   │   ├── Vocabulary.js     Shared grammar words, built-in comparator manifest, role fillers, types
-│   │   └── Logger.js         Structured console logger
-│   ├── lexer/
-│   │   ├── Token.js          Token types and helpers
-│   │   ├── Markdown.js       Decorative GFM/HTML block and inline detection
-│   │   └── Lexer.js          Indentation-aware tokenizer that skips markdown
-│   ├── parser/
-│   │   ├── AST.js            AST node classes
-│   │   ├── Tokens.js         Token stream primitives
-│   │   ├── StatementLoop.js  Parse loop and block consumption
-│   │   ├── ExpressionCore.js Binary chain, calls, grouping, primary expressions
-│   │   ├── Expressions.js    Unary/postfix parsing
-│   │   ├── Phrases.js        Reference phrase parsing
-│   │   ├── VerbDefinitions.js Verb headers, positional/role slots
-│   │   ├── VerbCalls.js      Signature pre-pass, phrase table, command/role calls
-│   │   ├── Inline.js         Parenthesized grouping / expression statement helpers
-│   │   ├── Conditionals.js   if/otherwise/while headers
-│   │   ├── Control.js        loops, watchers, timed headers
-│   │   ├── FileForms.js      file/directory statements
-│   │   ├── ShellForms.js     shell command statements
-│   │   ├── MiscForms.js      alias, keep, with, using, include, try/finally, execute
-│   │   ├── CollectionForms.js dictionary/list/query statements
-│   │   ├── StateForms.js     declarations, assignment (set), mutation
-│   │   ├── Output.js         print and return
-│   │   ├── ConcurrencyForms.js closures, wait, together, schedule, listen, on main thread, worker headers
-│   │   ├── SimpleStatements.js numbered items, break/continue, end, label, jump, bare command
-│   │   └── Parser.js         Parser entry class (signature/phrase pre-pass)
-│   ├── interpreter/
-│   │   ├── Interpreter.js    Tree-walking evaluator
-│   │   ├── State.js          declarations, set mutation, queries, print, try/catch/finally
-│   │   ├── Verbs.js          verb lookup/application, role binding, function/infix calls
-│   │   ├── Builtins.js       native verbs including fetch/env/parse-json/list-files/dict-get/sum/map, comparators, cancel, emit-event
-│   │   ├── AsyncRuntime.js   task contexts, cancellation, timers, events, closures, thread-affinity guard
-│   │   ├── AsyncEvaluator.js async expression/statement evaluator and structured together scopes
-│   │   ├── WorkerRuntime.js  worker_threads launcher, main-thread request bridge, cancellation
-│   │   ├── WorkerEntry.js    worker thread entry and main bridge
-│   │   ├── WorkerCodec.js    AST and value serialization for worker messages
-│   │   ├── Collections.js    filter/keep evaluation
-│   │   ├── Expressions.js    JSON/env/fetch helpers
-│   │   ├── Access.js         property/index/dictionary access
-│   │   ├── Names.js          variable/function value/reference resolution
-│   │   ├── Literals.js       literals and interpolation
-│   │   ├── Operators.js      binary/logical/unary semantics
-│   │   ├── Calls.js          call expression evaluation
-│   │   ├── Control.js        conditionals/loops
-│   │   ├── Program.js        labels, jumps, dynamic execution, DSL blocks, includes
-│   │   ├── FileOps.js        file/directory operations
-│   │   ├── ShellOps.js       OS shell commands and failure errors
-│   │   ├── Reactive.js       watchers and timed blocks
-│   │   ├── DiscourseOps.js   keep/alias/with
-│   │   └── Signals.js        goto/return/break/continue signals
-│   ├── shell/
-│   │   ├── Terminal.js       REPL UI/completion (lowercase keywords)
-│   │   └── Shell.js          REPL and file runner
-│   └── version.js
-├── examples/                 Example .prose programs
-├── test/                     Tests (basic, language, markdown, redesign, verb phrases, regressions, async)
-├── package.json
+├── js/
+│   ├── package.json          JS package metadata, scripts, and API main (src/host.js)
+│   ├── src/
+│   │   ├── index.js          JS CLI entry point (REPL or file)
+│   │   ├── host.js           JS host bridge, ProseRuntime, createRuntime
+│   │   ├── core/             Value.js, Environment.js, Errors.js, Discourse.js, Vocabulary.js, Logger.js
+│   │   ├── lexer/            Token.js, Markdown.js, Lexer.js
+│   │   ├── parser/           AST.js, Tokens.js, StatementLoop.js, ExpressionCore.js, Expressions.js, Phrases.js, VerbDefinitions.js, VerbCalls.js, Inline.js, Conditionals.js, Control.js, FileForms.js, ShellForms.js, MiscForms.js, CollectionForms.js, StateForms.js, Output.js, ConcurrencyForms.js, SimpleStatements.js, Parser.js
+│   │   ├── interpreter/      Interpreter.js, State.js, Verbs.js, Builtins.js, AsyncRuntime.js, AsyncEvaluator.js, WorkerRuntime.js, WorkerEntry.js, WorkerCodec.js, Collections.js, Expressions.js, Access.js, Names.js, Literals.js, Operators.js, Calls.js, Control.js, Program.js, FileOps.js, ShellOps.js, Reactive.js, DiscourseOps.js, Signals.js
+│   │   ├── shell/            Terminal.js, Shell.js
+│   │   └── version.js
+│   ├── test/                 test_bdd.js shared BDD runner and tutorial_all.prose fixture
+│   ├── scripts/              fuzz.mjs, playground.mjs
+│   └── examples/             Example .prose programs for the JS runtime
+├── python/
+│   ├── pyproject.toml        Python package metadata and prose-py console script
+│   ├── prose/
+│   │   ├── __init__.py       Public Python API exports
+│   │   ├── __main__.py       python -m prose entry point
+│   │   ├── cli.py            CLI and basic REPL
+│   │   ├── shell.py          Shell file runner and REPL helper
+│   │   ├── host.py           Runtime, run_source, py_to_value/value_to_py, host registration
+│   │   ├── lexer.py          Indentation-aware tokenizer with decorative markdown
+│   │   ├── markdown.py       Decorative GFM/HTML range detection
+│   │   ├── token.py          Token types and helpers
+│   │   ├── vocabulary.py     Shared grammar words, comparator manifest, role fillers, types
+│   │   ├── ast_nodes.py      AST node classes
+│   │   ├── parser.py         Recursive-descent parser and signature/phrase pre-pass
+│   │   ├── interpreter.py    Sync evaluator, Result, verb application, file/shell/discourse ops
+│   │   ├── builtins.py       Native verbs and comparators
+│   │   ├── async_runtime.py  Asyncio TaskContext, cancellation, timers, events, closures, thread guard
+│   │   ├── async_evaluator.py Async evaluator and structured together scopes
+│   │   ├── worker.py         Isolated Python worker threads, value copying, main-thread bridge
+│   │   ├── values.py         Runtime value types and handles
+│   │   ├── environment.py    Lexical scopes and VerbDefinition
+│   │   ├── discourse.py      Anaphora and entity graph
+│   │   ├── errors.py         Prose error types
+│   │   └── signals.py        goto/return/break/continue signals
+│   ├── tests/                test_bdd.py shared BDD runner (unittest)
+│   └── examples/             Example .prose programs for the Python runtime
+├── features/                 Shared Gherkin BDD feature suite (language, control, verbs, discourse, markdown, errors, async)
 ├── README.md
 ├── SPEC.md
 ├── TUTORIAL.md
-└── TODO.md
+├── CONTRIBUTING.md
+├── TODO.md
+└── LICENSE
 ```
 
 ---
 
 ## 13. Build and Run
 
+JavaScript runtime:
+
 ```bash
+cd js
 npm install
 node src/index.js
 node src/index.js examples/hello.prose
@@ -909,11 +921,23 @@ npm run format
 npm run fuzz
 ```
 
-Standalone executable:
+Standalone JS executable (Bun):
 
 ```bash
-npm run build        # Bun compile -> dist/prose.exe
+cd js
+npm run build        # Bun compile -> js/dist/prose.exe
 ./dist/prose.exe examples/hello.prose
 ```
 
-The REPL runs one statement per line, periods optional. Decorative markdown in REPL input is ignored by the parser while the typed source remains visible as entered.
+Python runtime:
+
+```bash
+cd python
+python -m prose
+python -m prose examples/hello.prose
+python -m venv .venv
+.venv/Scripts/python -m unittest discover -s tests -t .   # Windows
+.venv/bin/python -m unittest discover -s tests -t .       # Linux/macOS
+```
+
+Both `npm test` and the Python `unittest` discovery run the shared Gherkin suite in `features/` plus their runtime-specific suites. The REPL runs one statement per line, periods optional. Decorative markdown in REPL input is ignored by the parser while the typed source remains visible as entered.
