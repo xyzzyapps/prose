@@ -6,7 +6,7 @@ import os
 from .async_runtime import await_value
 from .environment import Environment, VerbDefinition
 from .errors import ProseError, RuntimeError
-from .interpreter import Interpreter, Result, apply_verb, call_verb
+from .interpreter import Interpreter, Result, invoke_function_value, invoke_verb_defs
 from .lexer import Lexer
 from .parser import Parser
 from .values import (
@@ -76,7 +76,7 @@ def value_to_py(value, interp=None):
     if isinstance(value, FunctionValue) and interp is not None:
         def call_prose(*args):
             prose_args = [py_to_value(arg) for arg in args]
-            result = apply_verb(interp, value.name, value.def_, prose_args, 0, 0)
+            result = invoke_function_value(interp, value, prose_args, 0, 0)
             if isinstance(result, TaskValue) or inspect.isawaitable(result):
                 return result
             return value_to_py(result, interp)
@@ -214,19 +214,21 @@ class Runtime:
         return result
 
     def call_verb(self, name, *args):
-        definition = self.env.lookup_verb(name)
-        if not definition:
+        definitions = self.env.lookup_verb_defs(name)
+        if not definitions:
             raise RuntimeError(f'Verb "{name}" is not defined')
         prose_args = [py_to_value(arg, name) for arg in args]
-        result = apply_verb(self.interpreter, name, definition, prose_args, 0, 0)
+        result = invoke_verb_defs(self.interpreter, name, definitions, prose_args, 0, 0)
         return value_to_py(result, self.interpreter)
 
     async def call_verb_async(self, name, *args):
-        definition = self.env.lookup_verb(name)
-        if not definition:
+        from .async_evaluator import invoke_verb_defs_async
+
+        definitions = self.env.lookup_verb_defs(name)
+        if not definitions:
             raise RuntimeError(f'Verb "{name}" is not defined')
         prose_args = [py_to_value(arg, name) for arg in args]
-        result = apply_verb(self.interpreter, name, definition, prose_args, 0, 0)
+        result = await invoke_verb_defs_async(self.interpreter, name, definitions, prose_args, 0, 0)
         if isinstance(result, TaskValue) or inspect.isawaitable(result):
             result = await await_value(self.interpreter, result)
         return value_to_py(result, self.interpreter)

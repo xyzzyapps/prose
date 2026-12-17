@@ -287,6 +287,38 @@ charge ada using 50.
 
 The main role words are `using`, `with`, `into`, `from`, `by`, `as`, `to`, `at`, and `on`.
 
+### Overloaded verbs
+
+You can give the same verb name several definitions with different slot types or arities. Prose picks the matching definition when you call it, based on the values you pass:
+
+```prose
+to describe a number
+    return "num ${number}".
+
+to describe a text
+    return "txt ${text}".
+
+print describe(3).
+print describe("hi").
+```
+
+Command-style calls dispatch too, using the supplied roles and argument types:
+
+```prose
+to total a number
+    return the number.
+
+to total a number using a number
+    return the number plus the using number.
+
+total 5.
+print it.
+total 5 using 3.
+print it.
+```
+
+Defining the same slot types again replaces that overload. If no overload accepts a list directly, it maps over the list and picks an overload for each item.
+
 ## 9. Doing things at the same time
 
 Some programs need to wait or run work alongside other work. Prose has a few lowercase keywords for this. Ordinary programs stay simple and run one step at a time; using any of these forms switches the program to the event loop automatically.

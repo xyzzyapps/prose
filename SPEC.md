@@ -207,7 +207,7 @@ A dictionary assigned to a name is registered on the entity graph. Value lookup 
 
 ### 3.7 Function
 
-Functions are first-class values in the shared namespace. A bare function name in value position produces a function value (e.g. `map(scores, double)`). Functions can be native or taught verbs; hyphenated function names do not contain spaces as values (`map(xs, is-divisible-by)`).
+Functions are first-class values in the shared namespace. A bare function name in value position produces a function value (e.g. `map(scores, double)`); if the name is overloaded, the value carries its overload set and dispatches on each call's argument types. Functions can be native or taught verbs; hyphenated function names do not contain spaces as values (`map(xs, is-divisible-by)`).
 
 A `given [slots]` block creates an anonymous closure, also a function value. It captures the lexical environment where it was created and follows the same slot and role rules as verb definitions (section 5.4). A closure whose body contains async forms returns a task when called, or is awaited via `await`.
 
@@ -378,7 +378,7 @@ to VERB [a TYPE] [ROLE a TYPE]...
 
 - First slot is positional and has no role label.
 - Every later slot requires a distinct role word from `using`, `with`, `into`, `from`, `by`, `as`, `to`, `at`, `on`.
-- A role name is part of the signature; slots are matched by declared role.
+- Role labels are part of the command-call shape and body binding; slots are matched by declared role. Overload identity uses ordered slot types and arity (section 5.4).
 - Inside the body, parameters are accessible by type (`the number`, `the client`) and by role (`the using number`, `the from account`, `the to account`). A verb may only use a type/role in its signature.
 - Forward references to verbs are supported by a parse-time signature pre-pass.
 
@@ -400,6 +400,29 @@ to transfer a number from a number to a number
     print the from number.
     print the to number.
 ```
+
+#### Multiple dispatch
+
+A verb name may have multiple `to` definitions (overloads). Overload identity is the slot count and ordered list of slot types; role labels remain part of command-call syntax and body binding. Redefining the same slot-type signature replaces that overload, while definitions with different types or arities are stored together.
+
+```prose
+to describe a number
+    return "num ${number}".
+
+to describe a text
+    return "txt ${text}".
+
+print describe(3).         # num 3
+print describe("hi").       # txt hi
+```
+
+- Calls dispatch at runtime on evaluated argument types and arity. Command-style calls first select overloads compatible with the supplied role shape, then dispatch on argument types.
+- Type matching uses the same rules as single-overload slot checks: builtins (`number`, `text`, `list`, `dictionary`), entity blueprints, dictionary `type` values, and discourse aliases.
+- A unique matching overload runs. When multiple overloads match, the most specific match wins; if no unique most-specific match exists, the call fails with an ambiguous-overload `TypeError`. No match fails with a `TypeError` listing expected signatures.
+- A single overload keeps the existing direct error messages and slot behavior.
+- If no overload accepts a list as its first argument and the first argument is a list, the verb maps over the list item by item, dispatching each item independently. An explicit overload whose first slot is `list` is called directly.
+- First-class function values carry the overload set, so `map`, `then`/`|`, host callbacks, and async calls also dispatch by argument type.
+- Native/host definitions replace existing overloads for a name; the first user definition replaces a built-in or host definition of the same name (for example, a user `to is-divisible-by ...` replaces the built-in comparator).
 
 ### 5.5 Hyphenated verb phrase calls
 
@@ -714,7 +737,7 @@ The two runtimes mirror the same pipeline from lexer -> AST parser -> interprete
 | `SyntaxError`         | Invalid syntax, unknown/missing role, capitalized keyword, reserved role as variable, unknown comparator phrase      |
 | `RuntimeError`        | Execution error (division by zero, failed fetch, failed shell command, limits)                                       |
 | `NameError`           | Undefined variable/verb, property/dictionary missing, namespace collision                                            |
-| `TypeError`           | Slot type mismatch or invalid operation target                                                                       |
+| `TypeError`           | Slot type mismatch, no matching/ambiguous overload, or invalid operation target                                      |
 | `CoreferenceError`    | Missing or ambiguous reference phrase                                                                                |
 | `CancelledError`      | A task/timer/subscription was cancelled; cooperative cancellation finished cleanup                                   |
 | `ThreadAffinityError` | Main-thread-only operation (`print`, `listen to`, `emit-event`) used in a worker, or `on main thread` without bridge |
@@ -791,11 +814,13 @@ See `js/examples/` and `python/examples/` for more.
 
 ### 11.1 Verb signature and phrase pre-pass
 
-`collectVerbSignatures(tokens)` scans tokens for statement-start `to` headers, collecting slot types and role labels. `collectVerbPhrases(signatures)` merges user-defined hyphenated verb names with `BUILTIN_COMPARATOR_SIGNATURES` (the seven `is-...` comparator verbs), splits each canonical name on `-` into phrase words, and sorts longest phrases first. `Parser` keeps `commandPhrases` (spaced command calls from user definitions) and `infixPhrases` (`is-...` verbs with arity 2). `matchVerbPhrase` performs greedy token matching without consuming tokens until the caller commits. Function-call expressions use only `WORD "(" ... ")"` and never match spaced phrases.
+`collectVerbSignatures(tokens)` scans tokens for statement-start `to` headers, collecting slot types and role labels. Each verb name maps to an ordered list of overload signatures; definitions with the same ordered slot types replace the earlier signature entry. `collectVerbPhrases(signatures)` merges user-defined hyphenated verb names with `BUILTIN_COMPARATOR_SIGNATURES` (the seven `is-...` comparator verbs), splits each canonical name on `-` into phrase words, tracks the declared arities, and sorts longest phrases first. `Parser` keeps `commandPhrases` (spaced command calls from user definitions) and `infixPhrases` (`is-...` verbs with a two-slot overload). `parseVerbCall` parses the positional argument and role clauses, structurally matches overload signatures by arity and role set, rejects unknown/missing/duplicate roles and conflicting role orders, reorders arguments by the matched slot order, then emits a normal call whose runtime dispatch checks types. `matchVerbPhrase` performs greedy token matching without consuming tokens until the caller commits. Function-call expressions use only `WORD "(" ... ")"` and never match spaced phrases.
 
 ### 11.2 Single namespace runtime
 
-Variables and function definitions are checked for collisions in each Environment scope. Bare function names evaluate to `FunctionValue(name, def)`; `map` applies function values through `applyVerb`. Native builtins are registered once on the root environment, including the comparator verbs (`is-greater-than`, ..., `is-divisible-by`). A user `to is-divisible-by ...` definition replaces the built-in comparator of the same canonical name in the environment.
+Variables and function definitions are checked for collisions in each Environment scope. `Environment.verbs` maps each canonical verb name to an ordered overload array; `lookupVerbDefs(name)` returns the nearest scope's overloads (shadowing parent overloads), and `lookupVerb(name)` returns a representative definition for compatibility. `defineVerb` replaces native/host entries with a native definition, replaces any builtin/host entry with the first user definition, and otherwise replaces an existing user overload with the same ordered slot-type signature or appends a new overload.
+
+Bare function names evaluate to `FunctionValue(name, def, defs)`: closures and single-overload verbs keep `def`, while overloaded verbs carry the overload array. `invokeVerb`, `invokeVerbDefs`, `invokeFunctionValue`, `invokeVerbDefsAsync`, and their Python `invoke_*` counterparts select an overload from evaluated argument types and arity, using per-slot match strength (exact builtin/blueprint, dictionary type marker, exact alias, alias suffix) to pick a dominating specific match or report ambiguity. Unmatched overloaded calls raise `TypeError` with expected signatures; single-definition calls pass through the existing `applyVerb`/`apply_verb` path. When no overload accepts a list first argument, overloaded calls map over a list and dispatch each item independently. `map`, `then`/`|`, infix comparators, workers, async calls, and host `callVerb`/`call_verb` all route through these helpers. Native builtins are registered once on the root environment, including the comparator verbs (`is-greater-than`, ..., `is-divisible-by`). A user `to is-divisible-by ...` definition replaces the built-in comparator of the same canonical name in the environment.
 
 ### 11.3 Role binding
 

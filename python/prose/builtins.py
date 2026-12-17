@@ -13,7 +13,7 @@ import sys
 from .environment import VerbDefinition
 from .errors import RuntimeError
 from .errors import TypeError as ProseTypeError
-from .interpreter import apply_verb, fetch_url, run_shell_command
+from .interpreter import invoke_function_value, fetch_url, run_shell_command
 from .values import (
     NULL,
     DictionaryValue,
@@ -640,7 +640,7 @@ def register_builtins(env, _interpreter):  # type: ignore[no-redef]
             raise RuntimeError("map requires a function")
         out = ListValue()
         for item in lst.items:
-            out.push(apply_verb(i, fn.name, fn.def_, [item], 0, 0))
+            out.push(invoke_function_value(i, fn, [item], 0, 0))
         return out
 
     verb("map", ["list", "fn"], map_fn)

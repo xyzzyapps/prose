@@ -17,7 +17,7 @@ import {
 import { RuntimeError, TypeError as ProseTypeError } from '../core/Errors.js';
 import { getProperty } from '../core/Discourse.js';
 import { jsonToValue, fetchUrl } from './Expressions.js';
-import { applyVerb } from './Verbs.js';
+import { invokeFunctionValue } from './Verbs.js';
 import { cancelHandle } from './AsyncRuntime.js';
 import { BUILTIN_COMPARATOR_SIGNATURES } from '../core/Vocabulary.js';
 import * as fs from 'node:fs';
@@ -623,7 +623,7 @@ export function registerBuiltins(env, _interpreter) {
     if (!(fn instanceof FunctionValue)) throw new RuntimeError('map requires a function');
     const out = new ListValue();
     for (const item of list.items) {
-      out.push(applyVerb(interp, fn.name, fn.def, [item], 0, 0));
+      out.push(invokeFunctionValue(interp, fn, [item], 0, 0));
     }
     return out;
   });

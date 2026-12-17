@@ -170,9 +170,10 @@ class ShellResultValue(Value):
 
 
 class FunctionValue(Value):
-    def __init__(self, name, definition):
+    def __init__(self, name, definition, defs=None):
         self.name = name
         self.def_ = definition
+        self.defs = list(defs) if defs else None
 
     def type_name(self):
         return "function"

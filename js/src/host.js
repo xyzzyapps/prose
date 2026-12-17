@@ -20,7 +20,8 @@ import { ProseError, RuntimeError } from './core/Errors.js';
 import { Lexer } from './lexer/Lexer.js';
 import { Parser } from './parser/Parser.js';
 import { Interpreter } from './interpreter/Interpreter.js';
-import { applyVerb } from './interpreter/Verbs.js';
+import { invokeFunctionValue, invokeVerbDefs } from './interpreter/Verbs.js';
+import { invokeVerbDefsAsync } from './interpreter/AsyncEvaluator.js';
 import { awaitValue } from './interpreter/AsyncRuntime.js';
 
 /** Convert a JavaScript value into a Prose Value. */
@@ -89,7 +90,7 @@ export function fromProseValue(value, interpreter = null) {
   if (value instanceof FunctionValue && interpreter) {
     return (...args) => {
       const proseArgs = args.map((arg) => toProseValue(arg));
-      const result = applyVerb(interpreter, value.name, value.def, proseArgs, 0, 0);
+      const result = invokeFunctionValue(interpreter, value, proseArgs, 0, 0);
       if (result instanceof TaskValue) {
         return awaitValue(interpreter, result).then((v) => fromProseValue(v, interpreter));
       }
@@ -225,10 +226,10 @@ export class ProseRuntime {
   }
 
   callVerb(name, ...args) {
-    const def = this.env.lookupVerb(name);
-    if (!def) throw new RuntimeError(`Verb "${name}" is not defined`);
+    const defs = this.env.lookupVerbDefs(name);
+    if (!defs || defs.length === 0) throw new RuntimeError(`Verb "${name}" is not defined`);
     const proseArgs = args.map((arg) => toProseValue(arg));
-    const result = applyVerb(this.interpreter, name, def, proseArgs, 0, 0);
+    const result = invokeVerbDefs(this.interpreter, name, defs, proseArgs, 0, 0);
     if (result instanceof TaskValue)
       return awaitValue(this.interpreter, result).then((v) => fromProseValue(v, this.interpreter));
     if (result && typeof result.then === 'function') {
@@ -238,10 +239,10 @@ export class ProseRuntime {
   }
 
   async callVerbAsync(name, ...args) {
-    const def = this.env.lookupVerb(name);
-    if (!def) throw new RuntimeError(`Verb "${name}" is not defined`);
+    const defs = this.env.lookupVerbDefs(name);
+    if (!defs || defs.length === 0) throw new RuntimeError(`Verb "${name}" is not defined`);
     const proseArgs = args.map((arg) => toProseValue(arg));
-    let result = applyVerb(this.interpreter, name, def, proseArgs, 0, 0);
+    let result = await invokeVerbDefsAsync(this.interpreter, name, defs, proseArgs, 0, 0);
     if (result instanceof TaskValue || (result && typeof result.then === 'function')) {
       result = await awaitValue(this.interpreter, result);
     }

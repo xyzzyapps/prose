@@ -31,7 +31,10 @@ from .interpreter import (
     call_verb,
     finish_verb_result,
     implied_value,
+    no_overload_error,
+    select_overload,
     should_map_over_list,
+    try_select_overload,
 )
 from .signals import BreakSignal, ContinueSignal, GotoSignal, ReturnSignal
 from .values import (
@@ -49,16 +52,23 @@ def is_control_signal(exc):
     return isinstance(exc, (ReturnSignal, BreakSignal, ContinueSignal, GotoSignal))
 
 
-def resolve_callee(interp, verb_name, line, column):
+def resolve_callee_defs(interp, verb_name, line, column):
     local = interp.env.lookup(verb_name)
     if isinstance(local, FunctionValue):
-        return local.name, local.def_
+        if local.defs and len(local.defs) > 1:
+            return local.name, local.defs
+        if local.def_ is not None:
+            return local.name, [local.def_]
+        local_defs = interp.env.lookup_verb_defs(local.name)
+        if local_defs:
+            return local.name, local_defs
+        raise NameError(f'Verb "{local.name}" is not defined', line, column)
     if local is not None:
         raise ProseTypeError(f'"{verb_name}" is not a function', line, column)
-    definition = interp.env.lookup_verb(verb_name)
-    if not definition:
+    definitions = interp.env.lookup_verb_defs(verb_name)
+    if not definitions:
         raise NameError(f'Verb "{verb_name}" is not defined', line, column)
-    return verb_name, definition
+    return verb_name, definitions
 
 
 async def eval_async(interp, expr):
@@ -157,13 +167,11 @@ async def eval_async(interp, expr):
         args = [left]
         for arg in expr.args:
             args.append(await eval_async(interp, arg))
-        name, definition = resolve_callee(interp, expr.verb_name, expr.line, expr.column)
-        return await invoke_resolved_async(interp, name, definition, args, expr.line, expr.column)
+        return await invoke_callee_async(interp, expr.verb_name, args, expr.line, expr.column)
     if isinstance(expr, AST.InfixVerbExpr):
         left = await eval_async(interp, expr.left)
         right = await eval_async(interp, expr.right)
-        name, definition = resolve_callee(interp, expr.verb_name, expr.line, expr.column)
-        return await invoke_resolved_async(interp, name, definition, [left, right], expr.line, expr.column)
+        return await invoke_callee_async(interp, expr.verb_name, [left, right], expr.line, expr.column)
     if isinstance(expr, AST.IndexExpr):
         obj = await eval_async(interp, expr.object_expr)
         idx_val = await eval_async(interp, expr.index_expr)
@@ -248,9 +256,28 @@ async def invoke_resolved_async(interp, name, definition, args, line, column):
     return apply_verb(interp, name, definition, args, line, column)
 
 
+async def invoke_verb_defs_async(interp, name, definitions, args, line, column):
+    """Invoke an overload set asynchronously, mapping lists item-by-item."""
+    if len(definitions) == 1:
+        return await invoke_resolved_async(interp, name, definitions[0], args, line, column)
+    definition = try_select_overload(interp, name, definitions, args, line, column)
+    if definition is not None:
+        return await invoke_resolved_async(interp, name, definition, args, line, column)
+    if args and isinstance(args[0], ListValue):
+        rest = args[1:]
+        out = ListValue()
+        for item in args[0].items:
+            item_args = [item] + rest
+            item_def = select_overload(interp, name, definitions, item_args, line, column)
+            out.push(await invoke_resolved_async(interp, name, item_def, item_args, line, column))
+        finish_verb_result(interp, name, out)
+        return out
+    raise no_overload_error(name, definitions, args, line, column)
+
+
 async def invoke_callee_async(interp, verb_name, args, line, column):
-    name, definition = resolve_callee(interp, verb_name, line, column)
-    return await invoke_resolved_async(interp, name, definition, args, line, column)
+    name, definitions = resolve_callee_defs(interp, verb_name, line, column)
+    return await invoke_verb_defs_async(interp, name, definitions, args, line, column)
 
 
 async def apply_verb_body_async(interp, verb_name, definition, args, line, column, options=None):

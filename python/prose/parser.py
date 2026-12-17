@@ -97,6 +97,11 @@ def verb_phrase_words(name):
 
 
 def collect_verb_signatures(tokens):
+    """Collect overload signatures for each verb name before parsing.
+
+    Definitions with the same slot-type signature replace the earlier entry;
+    definitions with different types or arities extend the overload list.
+    """
     signatures = {}
     boundary = {
         TokenType.NEWLINE,
@@ -144,7 +149,15 @@ def collect_verb_signatures(tokens):
             slots.append({"role": None, "type": tk.value})
             j += 1
         if ok:
-            signatures[name_tok.value] = {"name": name_tok.value, "slots": slots}
+            entries = signatures.setdefault(name_tok.value, [])
+            key = "\0".join(slot["type"] for slot in slots)
+            entry = {"name": name_tok.value, "slots": slots}
+            for idx, existing in enumerate(entries):
+                if "\0".join(slot["type"] for slot in existing["slots"]) == key:
+                    entries[idx] = entry
+                    break
+            else:
+                entries.append(entry)
     return signatures
 
 
@@ -155,15 +168,18 @@ def collect_verb_phrases(signatures):
             "name": name,
             "words": verb_phrase_words(name),
             "arity": meta["arity"],
+            "arities": [meta["arity"]],
             "builtin": True,
         }
-    for name, sig in signatures.items():
+    for name, sigs in signatures.items():
         if "-" not in name:
             continue
+        arities = sorted({len(sig["slots"]) if sig.get("slots") is not None else 0 for sig in sigs})
         by_name[name] = {
             "name": name,
             "words": verb_phrase_words(name),
-            "arity": len(sig["slots"]) if sig.get("slots") is not None else 0,
+            "arity": 2 if 2 in arities else arities[0],
+            "arities": arities,
             "builtin": False,
         }
     phrases = [p for p in by_name.values() if len(p["words"]) > 1]
@@ -194,10 +210,19 @@ class Parser:
         self.verb_signatures = collect_verb_signatures(tokens)
         self.verb_phrases = collect_verb_phrases(self.verb_signatures)
         self.command_phrases = [p for p in self.verb_phrases if not p["builtin"]]
-        self.infix_phrases = [p for p in self.verb_phrases if p["name"].startswith("is-") and p["arity"] == 2]
+        self.infix_phrases = [
+            p
+            for p in self.verb_phrases
+            if p["name"].startswith("is-")
+            and (2 in p.get("arities", []) or p.get("arity") == 2)
+        ]
+
+    def _get_verb_signatures(self, name):
+        return self.verb_signatures.get(name)
 
     def _get_verb_signature(self, name):
-        return self.verb_signatures.get(name)
+        sigs = self.verb_signatures.get(name)
+        return sigs[-1] if sigs else None
 
     # -- token stream primitives ------------------------------------------------
     def _current(self):
@@ -803,15 +828,15 @@ class Parser:
         if verb_tok.type != TokenType.WORD:
             return None
         name = None
-        sig = None
+        signatures = None
         word_count = 1
         phrase = match_verb_phrase(self, self.command_phrases)
         if phrase:
             after = self._peek(len(phrase["words"]))
             if after and after.type == TokenType.LPAREN:
                 return None
-            sig = self._get_verb_signature(phrase["name"])
-            if not sig:
+            signatures = self._get_verb_signatures(phrase["name"])
+            if not signatures:
                 return None
             name = phrase["name"]
             word_count = len(phrase["words"])
@@ -820,32 +845,46 @@ class Parser:
                 return None
             if self._peek(1) and self._peek(1).type == TokenType.LPAREN:
                 return None
-            sig = self._get_verb_signature(verb_tok.value)
-            if not sig:
+            signatures = self._get_verb_signatures(verb_tok.value)
+            if not signatures:
                 return None
             name = verb_tok.value
         for _ in range(word_count):
             self._advance()
-        slots = sig["slots"]
-        args = [None] * len(slots)
-        if slots and not slots[0]["role"]:
+
+        positional = []
+        current_is_role = (
+            self._check(TokenType.WORD) and self._current().value in ROLE_FILLERS
+        )
+        needs_first_arg = any(
+            sig["slots"] and not sig["slots"][0]["role"] for sig in signatures
+        )
+        if needs_first_arg and not self._at_stmt_end() and not current_is_role:
             expr = self.parse_expression({"stopAtAt": True})
             if not expr:
                 err = SyntaxError(f'Verb "{name}" expects an argument', verb_tok.line, verb_tok.column)
                 err.committed = True
                 raise err
-            args[0] = expr
-        supplied = 1 if slots and not slots[0]["role"] else 0
+            positional.append(expr)
+
+        role_args = {}
+        all_roles = set()
+        for sig in signatures:
+            for slot in sig["slots"][1:]:
+                if slot["role"]:
+                    all_roles.add(slot["role"])
         while self._check(TokenType.WORD) and self._current().value in ROLE_FILLERS:
             role_tok = self._advance()
-            idx = next((k for k in range(1, len(slots)) if slots[k]["role"] == role_tok.value), -1)
-            if idx == -1:
-                err = SyntaxError(f'Verb "{name}" has no role "{role_tok.value}"', role_tok.line, role_tok.column)
+            if role_tok.value not in all_roles:
+                err = SyntaxError(
+                    f'Verb "{name}" has no role "{role_tok.value}"', role_tok.line, role_tok.column
+                )
                 err.committed = True
                 raise err
-            if args[idx] is not None:
+            if role_tok.value in role_args:
                 err = SyntaxError(
-                    f'Verb "{name}" role "{role_tok.value}" was supplied twice', role_tok.line, role_tok.column
+                    f'Verb "{name}" role "{role_tok.value}" was supplied twice',
+                    role_tok.line, role_tok.column,
                 )
                 err.committed = True
                 raise err
@@ -856,14 +895,72 @@ class Parser:
                 )
                 err.committed = True
                 raise err
-            args[idx] = expr
-            supplied += 1
-        if supplied < len(slots):
-            missing = [s for k, s in enumerate(slots) if args[k] is None]
-            desc = ", ".join(f'role "{s["role"]}"' if s["role"] else "its first argument" for s in missing)
-            err = SyntaxError(f'Verb "{name}" is missing {desc}', verb_tok.line, verb_tok.column)
+            role_args[role_tok.value] = expr
+
+        supplied_role_names = list(role_args.keys())
+        supplied_key = "\0".join(sorted(supplied_role_names))
+        positional_count = len(positional)
+        total_args = positional_count + len(supplied_role_names)
+        structural = []
+        for sig in signatures:
+            slots = sig["slots"]
+            if len(slots) != total_args:
+                continue
+            if not slots:
+                if positional_count == 0 and not supplied_role_names:
+                    structural.append(sig)
+                continue
+            if slots[0]["role"] is not None or positional_count == 0:
+                continue
+            role_key = "\0".join(sorted(slot["role"] for slot in slots[1:]))
+            if role_key != supplied_key:
+                continue
+            structural.append(sig)
+
+        if not structural:
+            best = None
+            for sig in signatures:
+                slots = sig["slots"]
+                role_names = [slot["role"] for slot in slots[1:]]
+                if not all(role in role_names for role in supplied_role_names):
+                    continue
+                missing = []
+                if slots and slots[0]["role"] is None and positional_count == 0:
+                    missing.append("its first argument")
+                for role in role_names:
+                    if role not in role_args:
+                        missing.append(f'role "{role}"')
+                if not missing:
+                    continue
+                if best is None or len(missing) < len(best):
+                    best = missing
+            if best is not None:
+                message = f'Verb "{name}" is missing {", ".join(best)}'
+            else:
+                message = f'Verb "{name}" has no signature matching the supplied arguments'
+            err = SyntaxError(message, verb_tok.line, verb_tok.column)
             err.committed = True
             raise err
+
+        role_order = "\0".join(slot["role"] for slot in structural[0]["slots"][1:])
+        if any(
+            "\0".join(slot["role"] for slot in sig["slots"][1:]) != role_order
+            for sig in structural
+        ):
+            err = SyntaxError(
+                f'Verb "{name}" has overloads with different role orders; use function-call syntax',
+                verb_tok.line, verb_tok.column,
+            )
+            err.committed = True
+            raise err
+
+        slots_for_order = structural[0]["slots"]
+        args = [None] * len(slots_for_order)
+        if slots_for_order:
+            args[0] = positional[0]
+        for k in range(1, len(slots_for_order)):
+            args[k] = role_args[slots_for_order[k]["role"]]
+
         expr = CallExpr(name, args, verb_tok.line, verb_tok.column)
         while self._is_then_op():
             self._advance()

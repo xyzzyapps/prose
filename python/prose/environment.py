@@ -80,16 +80,47 @@ class Environment:
         self.variables[name] = value
 
     def define_verb(self, verb_name, definition):
+        """Register a verb definition.
+
+        User definitions with the same slot-type signature replace that
+        overload; new signatures extend the overload set. Native/host
+        definitions replace all existing overloads for the name, and the first
+        user definition replaces a built-in or host definition of the name.
+        """
         if verb_name in self.variables:
             raise NameError(f'"{verb_name}" is already a variable in this scope')
-        self.verbs[verb_key(verb_name)] = definition
+        key = verb_key(verb_name)
+        existing = self.verbs.get(key, [])
+        if definition.native:
+            self.verbs[key] = [definition]
+            return
+        user_defs = [candidate for candidate in existing if not candidate.native]
+        if not user_defs:
+            self.verbs[key] = [definition]
+            return
+        signature = verb_signature_key(definition)
+        for idx, candidate in enumerate(user_defs):
+            if verb_signature_key(candidate) == signature:
+                user_defs[idx] = definition
+                break
+        else:
+            user_defs.append(definition)
+        self.verbs[key] = user_defs
 
-    def lookup_verb(self, verb_name):
+    def lookup_verb_defs(self, verb_name):
+        """Return all overloads of a verb from the nearest defining scope."""
         key = verb_key(verb_name)
         if key in self.verbs:
             return self.verbs[key]
         if self.parent:
-            return self.parent.lookup_verb(verb_name)
+            return self.parent.lookup_verb_defs(verb_name)
+        return None
+
+    def lookup_verb(self, verb_name):
+        """Return a representative verb definition, or None."""
+        definitions = self.lookup_verb_defs(verb_name)
+        if definitions:
+            return definitions[0]
         return None
 
     def add_watcher(self, watcher):
@@ -125,3 +156,12 @@ class Environment:
 
 def verb_key(name):
     return re.sub(r"[_\s]+", "-", str(name or ""))
+
+
+def verb_signature_key(definition):
+    """Overload identity: slot types in declaration order."""
+    if isinstance(definition.slots, list):
+        return "\0".join(slot["type"] for slot in definition.slots)
+    if isinstance(definition.params, list):
+        return "\0".join(f"?{param}" for param in definition.params)
+    return None

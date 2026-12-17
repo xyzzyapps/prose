@@ -394,10 +394,12 @@ export class Shell {
       return;
     }
     const rows = [];
-    for (const [name, def] of verbs) {
-      const params = def.params ? def.params.join(' ') : '';
-      const type = def.native ? chalk.dim('(native)') : chalk.green('(user)');
-      rows.push(`  ${chalk.magenta(name)} ${chalk.dim(params)} ${type}`);
+    for (const [name, defs] of verbs) {
+      for (const def of defs) {
+        const params = def.params ? def.params.join(' ') : '';
+        const type = def.native ? chalk.dim('(native)') : chalk.green('(user)');
+        rows.push(`  ${chalk.magenta(name)} ${chalk.dim(params)} ${type}`);
+      }
     }
     printBox(rows.join('\n'), `Verbs (${verbs.size})`);
   }

@@ -68,8 +68,10 @@ export function takeVerbName(parser) {
 /**
  * Collect verb signatures from a token stream before parsing. This supports
  * forward references and gives command-style verb calls their arity/roles.
+ * Each verb name maps to its ordered overload signatures; definitions with
+ * the same slot-type signature replace the earlier entry.
  * @param {import('../lexer/Token.js').Token[]} tokens
- * @returns {Map<string, {name: string, slots: {role: string|null, type: string}[]}>}
+ * @returns {Map<string, {name: string, slots: {role: string|null, type: string}[]}[]>}
  */
 export function collectVerbSignatures(tokens) {
   const signatures = new Map();
@@ -125,7 +127,17 @@ export function collectVerbSignatures(tokens) {
       slots.push({ role: null, type: tk.value });
       j++;
     }
-    if (ok) signatures.set(nameTok.value, { name: nameTok.value, slots });
+    if (ok) {
+      const list = signatures.get(nameTok.value) || [];
+      const key = slots.map((slot) => slot.type).join('\u0000');
+      const entry = { name: nameTok.value, slots };
+      const idx = list.findIndex(
+        (sig) => sig.slots.map((slot) => slot.type).join('\u0000') === key
+      );
+      if (idx === -1) list.push(entry);
+      else list[idx] = entry;
+      signatures.set(nameTok.value, list);
+    }
   }
   return signatures;
 }
@@ -144,8 +156,8 @@ export function verbPhraseWords(name) {
  * comparator verbs are included with their arity; user-defined verbs replace
  * or extend them using their declared slot count. Longer phrases sort first
  * so matching is greedy and deterministic.
- * @param {Map<string, {name: string, slots: {role: string|null, type: string}[]}>} signatures
- * @returns {{name: string, words: string[], arity: number, builtin: boolean}[]}
+ * @param {Map<string, {name: string, slots: {role: string|null, type: string}[]}[]>} signatures
+ * @returns {{name: string, words: string[], arity: number, arities: number[], builtin: boolean}[]}
  */
 export function collectVerbPhrases(signatures) {
   const byName = new Map();
@@ -154,15 +166,18 @@ export function collectVerbPhrases(signatures) {
       name,
       words: verbPhraseWords(name),
       arity: meta.arity,
+      arities: [meta.arity],
       builtin: true,
     });
   }
-  for (const [name, sig] of signatures) {
+  for (const [name, sigs] of signatures) {
     if (!name.includes('-')) continue;
+    const arities = [...new Set(sigs.map((sig) => (sig.slots ? sig.slots.length : 0)))];
     byName.set(name, {
       name,
       words: verbPhraseWords(name),
-      arity: sig.slots ? sig.slots.length : 0,
+      arity: arities.includes(2) ? 2 : arities[0],
+      arities,
       builtin: false,
     });
   }
@@ -206,29 +221,29 @@ export function parseVerbCall(parser) {
   if (verbTok.type !== TokenType.WORD) return null;
 
   let name;
-  let sig;
+  let signatures;
   let wordCount = 1;
   const phrase = matchVerbPhrase(parser, parser.commandPhrases || []);
   if (phrase) {
     const after = parser.tokens[parser.pos + phrase.words.length];
     if (after && after.type === TokenType.LPAREN) return null;
-    sig = parser._getVerbSignature?.(phrase.name) || null;
-    if (!sig) return null;
+    signatures = parser._getVerbSignatures?.(phrase.name) || null;
+    if (!signatures || signatures.length === 0) return null;
     name = phrase.name;
     wordCount = phrase.words.length;
   } else {
     if (!isVerbWord(verbTok.value)) return null;
     if (parser._peek(1)?.type === TokenType.LPAREN) return null;
-    sig = parser._getVerbSignature?.(verbTok.value);
-    if (!sig) return null;
+    signatures = parser._getVerbSignatures?.(verbTok.value) || null;
+    if (!signatures || signatures.length === 0) return null;
     name = verbTok.value;
   }
   for (let i = 0; i < wordCount; i++) parser._advance();
-  const slots = sig.slots;
-  const args = new Array(slots.length);
 
-  // Optional positional first argument (no role).
-  if (slots.length > 0 && !slots[0].role) {
+  const positional = [];
+  const currentIsRole = parser._check(TokenType.WORD) && ROLE_FILLERS.has(parser._current().value);
+  const needsFirstArg = signatures.some((sig) => sig.slots.length > 0 && !sig.slots[0].role);
+  if (needsFirstArg && !parser._atStmtEnd() && !currentIsRole) {
     const expr = parser.parseExpression({ stopAtAt: true });
     if (!expr) {
       const err = new SyntaxError(
@@ -239,15 +254,20 @@ export function parseVerbCall(parser) {
       err.committed = true;
       throw err;
     }
-    args[0] = expr;
+    positional.push(expr);
   }
 
-  // Remaining arguments are introduced by their declared role words.
-  let supplied = slots.length > 0 && !slots[0].role ? 1 : 0;
+  // Remaining arguments are introduced by declared role words in any order.
+  const roleArgs = new Map();
+  const allRoles = new Set();
+  for (const sig of signatures) {
+    for (let k = 1; k < sig.slots.length; k++) {
+      if (sig.slots[k].role) allRoles.add(sig.slots[k].role);
+    }
+  }
   while (parser._check(TokenType.WORD) && ROLE_FILLERS.has(parser._current().value)) {
     const roleTok = parser._advance();
-    const idx = slots.findIndex((s, k) => k >= 1 && s.role === roleTok.value);
-    if (idx === -1) {
+    if (!allRoles.has(roleTok.value)) {
       const err = new SyntaxError(
         `Verb "${name}" has no role "${roleTok.value}"`,
         roleTok.line,
@@ -256,7 +276,7 @@ export function parseVerbCall(parser) {
       err.committed = true;
       throw err;
     }
-    if (args[idx] !== undefined) {
+    if (roleArgs.has(roleTok.value)) {
       const err = new SyntaxError(
         `Verb "${name}" role "${roleTok.value}" was supplied twice`,
         roleTok.line,
@@ -275,21 +295,77 @@ export function parseVerbCall(parser) {
       err.committed = true;
       throw err;
     }
-    args[idx] = expr;
-    supplied++;
+    roleArgs.set(roleTok.value, expr);
   }
 
-  if (supplied < slots.length) {
-    const missing = slots.filter((s, k) => args[k] === undefined);
+  const suppliedRoleNames = [...roleArgs.keys()];
+  const suppliedKey = suppliedRoleNames.slice().sort().join('\u0000');
+  const positionalCount = positional.length;
+  const totalArgs = positionalCount + suppliedRoleNames.length;
+  const structural = signatures.filter((sig) => {
+    const slots = sig.slots;
+    if (slots.length !== totalArgs) return false;
+    if (slots.length === 0) return positionalCount === 0 && suppliedRoleNames.length === 0;
+    if (slots[0].role !== null || positionalCount === 0) return false;
+    const roleKey = slots
+      .slice(1)
+      .map((slot) => slot.role)
+      .sort()
+      .join('\u0000');
+    return roleKey === suppliedKey;
+  });
+
+  if (structural.length === 0) {
+    let best = null;
+    for (const sig of signatures) {
+      const slots = sig.slots;
+      const roleNames = slots.slice(1).map((slot) => slot.role);
+      if (!suppliedRoleNames.every((role) => roleNames.includes(role))) continue;
+      const missing = [];
+      if (slots.length > 0 && slots[0].role === null && positionalCount === 0) {
+        missing.push('its first argument');
+      }
+      for (const role of roleNames) {
+        if (!roleArgs.has(role)) missing.push(`role "${role}"`);
+      }
+      if (missing.length === 0) continue;
+      if (!best || missing.length < best.missing.length) best = { missing };
+    }
+    const message = best
+      ? `Verb "${name}" is missing ${best.missing.join(', ')}`
+      : `Verb "${name}" has no signature matching the supplied arguments`;
+    const err = new SyntaxError(message, verbTok.line, verbTok.column);
+    err.committed = true;
+    throw err;
+  }
+
+  const roleOrder = structural[0].slots
+    .slice(1)
+    .map((slot) => slot.role)
+    .join('\u0000');
+  if (
+    !structural.every(
+      (sig) =>
+        sig.slots
+          .slice(1)
+          .map((slot) => slot.role)
+          .join('\u0000') === roleOrder
+    )
+  ) {
     const err = new SyntaxError(
-      `Verb "${name}" is missing ${missing
-        .map((s) => (s.role ? `role "${s.role}"` : 'its first argument'))
-        .join(', ')}`,
+      `Verb "${name}" has overloads with different role orders; use function-call syntax`,
       verbTok.line,
       verbTok.column
     );
     err.committed = true;
     throw err;
+  }
+
+  const slotsForOrder = structural[0].slots;
+  const args = new Array(slotsForOrder.length);
+  if (slotsForOrder.length > 0) args[0] = positional[0];
+  for (let k = 1; k < slotsForOrder.length; k++) {
+    args[k] = roleArgs.get(slotsForOrder[k].role);
   }
 
   let expr = new CallExpr(name, args, verbTok.line, verbTok.column);

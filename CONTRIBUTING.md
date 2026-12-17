@@ -83,7 +83,8 @@ When adding behavior, add scenarios to `features/` first. Only add or adjust ste
 2. For a built-in comparator verb whose spaced infix phrase should be recognized at parse time, add its arity to `BUILTIN_COMPARATOR_SIGNATURES` in both runtimes, and add a test that exercises the spaced form.
 3. Function calls use canonical verb names only (`parse-json(text)`, `transfer-money(...)`); do not add spaced function-call syntax.
 4. For a new language form, add parser, evaluator, tests, and host bridge support as appropriate.
-5. Keep docstrings and comments in sync with behavior.
+5. Overloaded verbs share dispatch behavior across both runtimes: keep parser overload signatures, `Environment` overload storage, and the `invokeVerbDefs`/`invoke_verb_defs` resolution paths in sync (including async and host call paths).
+6. Keep docstrings and comments in sync with behavior.
 
 ## Host interop
 

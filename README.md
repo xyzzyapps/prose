@@ -233,6 +233,21 @@ set ada's name to "Ada".
 charge ada using 50.
 ```
 
+A verb name can have multiple overloads that dispatch by argument types and arity:
+
+```prose
+to describe a number
+    return "num ${number}".
+
+to describe a text
+    return "txt ${text}".
+
+print describe(3).
+print describe("hi").
+```
+
+Overloads with different arities or role shapes work as command calls as well (`total 5.` versus `total 5 using 3.`), and overloaded function values dispatch under `map` and host callbacks. Redefining the same slot-type signature replaces that overload. If no overload accepts a list directly, the verb maps over the list item by item.
+
 Useful built-in functions include `uppercase`, `lowercase`, `trim`, `split`, `join`, `sort`, `length`, `map`, `filter`, and `sum`.
 
 ```prose

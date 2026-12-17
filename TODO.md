@@ -11,4 +11,5 @@
 - [x] Add JS host-callable and Python host-callable bridges
 - [x] Port tests and update shared docs for both runtimes
 - [x] Add shared Gherkin BDD test suite with JS and Python runners
+- [x] Add multiple dispatch by verb signature, roles, and argument types
 - [x] Consolidate duplicate JS/Python unit suites into the single shared BDD suite

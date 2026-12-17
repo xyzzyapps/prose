@@ -4,7 +4,7 @@
 
 import { FunctionValue } from '../core/Value.js';
 import { TypeError as ProseTypeError } from '../core/Errors.js';
-import { applyVerb } from './Verbs.js';
+import { invokeFunctionValue } from './Verbs.js';
 
 /**
  * @param {import('./Interpreter.js').Interpreter} interp
@@ -14,7 +14,7 @@ export function evalCallExpr(interp, expr) {
   const local = interp.env.lookup(expr.verbName);
   if (local instanceof FunctionValue) {
     const args = expr.args.map((e) => interp.evaluate(e));
-    return applyVerb(interp, local.name, local.def, args, expr.line, expr.column);
+    return invokeFunctionValue(interp, local, args, expr.line, expr.column);
   }
   if (local !== null && local !== undefined) {
     throw new ProseTypeError(`"${expr.verbName}" is not a function`, expr.line, expr.column);

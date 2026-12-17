@@ -83,6 +83,19 @@ Feature: Host bridge interop
     And the host result is "42"
     And the host variable "outer" is "10"
 
+  Scenario: Host calls an overloaded Prose verb
+    Given a host bridge
+    Given a Prose program
+      """
+      to describe a number
+          return "num ${number}".
+      to describe a text
+          return "txt ${text}".
+      """
+    When the program runs
+    Then the host calls Prose verb "describe" with 3
+    And the host result is "num 3"
+
   Scenario: Host sets a Prose variable
     Given a host bridge
     Given a Prose program

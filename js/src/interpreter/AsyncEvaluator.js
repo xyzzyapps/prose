@@ -31,7 +31,10 @@ import {
   argMatchesType,
   finishVerbResult,
   impliedValue,
+  noOverloadError,
+  selectOverload,
   shouldMapOverList,
+  trySelectOverload,
 } from './Verbs.js';
 import { applyBinaryValues, applyUnaryValue } from './Operators.js';
 import { BreakSignal, ContinueSignal, ReturnSignal, GotoSignal } from './Signals.js';
@@ -103,19 +106,25 @@ function isControlSignal(e) {
   );
 }
 
-function resolveCallee(interp, verbName, line, column) {
+function resolveCalleeDefs(interp, verbName, line, column) {
   const local = interp.env.lookup(verbName);
   if (local instanceof FunctionValue) {
-    return { name: local.name, def: local.def };
+    if (local.defs && local.defs.length > 1) {
+      return { name: local.name, defs: local.defs };
+    }
+    if (local.def) return { name: local.name, defs: [local.def] };
+    const localDefs = interp.env.lookupVerbDefs(local.name);
+    if (localDefs && localDefs.length > 0) return { name: local.name, defs: localDefs };
+    throw new NameError(`Verb "${local.name}" is not defined`, line, column);
   }
   if (local !== null && local !== undefined) {
     throw new ProseTypeError(`"${verbName}" is not a function`, line, column);
   }
-  const def = interp.env.lookupVerb(verbName);
-  if (!def) {
+  const defs = interp.env.lookupVerbDefs(verbName);
+  if (!defs || defs.length === 0) {
     throw new NameError(`Verb "${verbName}" is not defined`, line, column);
   }
-  return { name: verbName, def };
+  return { name: verbName, defs };
 }
 
 /**
@@ -233,14 +242,12 @@ export async function evalAsync(interp, expr) {
       const left = await evalAsync(interp, expr.left);
       const args = [left];
       for (const arg of expr.args) args.push(await evalAsync(interp, arg));
-      const { name, def } = resolveCallee(interp, expr.verbName, expr.line, expr.column);
-      return invokeResolvedAsync(interp, name, def, args, expr.line, expr.column);
+      return invokeCalleeAsync(interp, expr.verbName, args, expr.line, expr.column);
     }
     case InfixVerbExpr: {
       const left = await evalAsync(interp, expr.left);
       const right = await evalAsync(interp, expr.right);
-      const { name, def } = resolveCallee(interp, expr.verbName, expr.line, expr.column);
-      return invokeResolvedAsync(interp, name, def, [left, right], expr.line, expr.column);
+      return invokeCalleeAsync(interp, expr.verbName, [left, right], expr.line, expr.column);
     }
     case IndexExpr: {
       const obj = await evalAsync(interp, expr.objectExpr);
@@ -349,9 +356,34 @@ export async function invokeResolvedAsync(interp, name, def, args, line, column)
   return applyVerb(interp, name, def, args, line, column);
 }
 
+/**
+ * Invoke an overload set asynchronously. Single definitions preserve the
+ * existing resolved invocation path; overloaded verbs dispatch by types and
+ * map over lists item-by-item when no overload accepts a list directly.
+ */
+export async function invokeVerbDefsAsync(interp, name, defs, args, line, column) {
+  if (defs.length === 1) {
+    return await invokeResolvedAsync(interp, name, defs[0], args, line, column);
+  }
+  const def = trySelectOverload(interp, name, defs, args, line, column);
+  if (def) return await invokeResolvedAsync(interp, name, def, args, line, column);
+  if (args.length > 0 && args[0] instanceof ListValue) {
+    const rest = args.slice(1);
+    const out = new ListValue();
+    for (const item of args[0].items) {
+      const itemArgs = [item, ...rest];
+      const itemDef = selectOverload(interp, name, defs, itemArgs, line, column);
+      out.push(await invokeResolvedAsync(interp, name, itemDef, itemArgs, line, column));
+    }
+    finishVerbResult(interp, name, out);
+    return out;
+  }
+  throw noOverloadError(name, defs, args, line, column);
+}
+
 export async function invokeCalleeAsync(interp, verbName, args, line, column) {
-  const { name, def } = resolveCallee(interp, verbName, line, column);
-  return invokeResolvedAsync(interp, name, def, args, line, column);
+  const { name, defs } = resolveCalleeDefs(interp, verbName, line, column);
+  return await invokeVerbDefsAsync(interp, name, defs, args, line, column);
 }
 
 /**

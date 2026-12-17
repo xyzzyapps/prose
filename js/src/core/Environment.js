@@ -112,7 +112,11 @@ export class Environment {
   // -----------------------------------------------------------------------
 
   /**
-   * Register a verb definition.
+   * Register a verb definition. User-defined verbs with the same name and
+   * slot-type signature replace the previous overload; different signatures
+   * are appended to the overload set. Native/host definitions replace any
+   * existing overloads for the name, and the first user definition replaces a
+   * built-in or host definition of the same name.
    * @param {string} verbName
    * @param {VerbDefinition} def
    */
@@ -120,19 +124,46 @@ export class Environment {
     if (this.variables.has(verbName)) {
       throw new NameError(`"${verbName}" is already a variable in this scope`);
     }
-    this.verbs.set(verbKey(verbName), def);
+    const key = verbKey(verbName);
+    const existing = this.verbs.get(key) || [];
+    if (def.native) {
+      this.verbs.set(key, [def]);
+      return;
+    }
+    const userDefs = existing.filter((candidate) => !candidate.native);
+    if (userDefs.length === 0) {
+      this.verbs.set(key, [def]);
+      return;
+    }
+    const signature = verbSignatureKey(def);
+    const idx = userDefs.findIndex((candidate) => verbSignatureKey(candidate) === signature);
+    if (idx === -1) userDefs.push(def);
+    else userDefs[idx] = def;
+    this.verbs.set(key, userDefs);
   }
 
   /**
-   * Lookup a verb, walking the scope chain.
+   * Lookup all overloads of a verb, walking the scope chain. The nearest
+   * scope defining the verb name shadows parent overloads.
+   * @param {string} verbName
+   * @returns {VerbDefinition[]|null}
+   */
+  lookupVerbDefs(verbName) {
+    const key = verbKey(verbName);
+    if (this.verbs.has(key)) return this.verbs.get(key);
+    if (this.parent) return this.parent.lookupVerbDefs(verbName);
+    return null;
+  }
+
+  /**
+   * Lookup a single representative verb definition, walking the scope chain.
+   * Prefer `lookupVerbDefs` for calls so overloaded verbs dispatch correctly.
    * @param {string} verbName
    * @returns {VerbDefinition|null}
    */
   lookupVerb(verbName) {
-    const key = verbKey(verbName);
-    if (this.verbs.has(key)) return this.verbs.get(key);
-    if (this.parent) return this.parent.lookupVerb(verbName);
-    return null;
+    const defs = this.lookupVerbDefs(verbName);
+    return defs && defs.length > 0 ? defs[0] : null;
   }
 
   // -----------------------------------------------------------------------
@@ -208,6 +239,19 @@ export class Environment {
 /** `is-divisible-by` and `is_divisible_by` are the same verb; case is kept. */
 export function verbKey(name) {
   return String(name || '').replace(/[_\s]+/g, '-');
+}
+
+/**
+ * Overload identity: slot types in declaration order. Role labels are part of
+ * command-call syntax and body binding, while runtime dispatch uses slot types
+ * and arity. Definitions with the same signature replace each other.
+ * @param {VerbDefinition} def
+ * @returns {string|null}
+ */
+export function verbSignatureKey(def) {
+  if (Array.isArray(def.slots)) return def.slots.map((slot) => slot.type).join('\u0000');
+  if (Array.isArray(def.params)) return def.params.map((param) => `?${param}`).join('\u0000');
+  return null;
 }
 
 /**

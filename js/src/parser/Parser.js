@@ -63,11 +63,20 @@ export class Parser extends ExpressionCore {
     /** Spaced user-defined verb phrases usable as command-style statements. */
     this.commandPhrases = this.verbPhrases.filter((p) => !p.builtin);
     /** Two-slot `is-...` phrases usable infix (`x is divisible by y`). */
-    this.infixPhrases = this.verbPhrases.filter((p) => p.name.startsWith('is-') && p.arity === 2);
+    this.infixPhrases = this.verbPhrases.filter(
+      (p) => p.name.startsWith('is-') && (p.arities ? p.arities.includes(2) : p.arity === 2)
+    );
   }
 
-  _getVerbSignature(name) {
+  /** All overload signatures collected for a verb name, or null. */
+  _getVerbSignatures(name) {
     return this.verbSignatures.get(name) || null;
+  }
+
+  /** Last collected overload signature for a verb name, or null. */
+  _getVerbSignature(name) {
+    const sigs = this.verbSignatures.get(name);
+    return sigs && sigs.length > 0 ? sigs[sigs.length - 1] : null;
   }
 
   _parseUnary(options = {}) {

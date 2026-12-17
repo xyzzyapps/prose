@@ -24,8 +24,14 @@ export function evalVariable(interp, expr) {
   }
   const val = interp.env.lookup(expr.name);
   if (val === null) {
-    const def = interp.env.lookupVerb(expr.name);
-    if (def) return new FunctionValue(expr.name, def);
+    const defs = interp.env.lookupVerbDefs(expr.name);
+    if (defs && defs.length > 0) {
+      return new FunctionValue(
+        expr.name,
+        defs.length === 1 ? defs[0] : null,
+        defs.length > 1 ? defs : null
+      );
+    }
     try {
       return interp.env
         .getDiscourse()

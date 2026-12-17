@@ -230,9 +230,13 @@ class Interpreter:
             )
         val = self.env.lookup(expr.name)
         if val is None:
-            definition = self.env.lookup_verb(expr.name)
-            if definition:
-                return FunctionValue(expr.name, definition)
+            definitions = self.env.lookup_verb_defs(expr.name)
+            if definitions:
+                return FunctionValue(
+                    expr.name,
+                    definitions[0] if len(definitions) == 1 else None,
+                    definitions if len(definitions) > 1 else None,
+                )
             try:
                 return self.env.get_discourse().resolve_phrase(
                     expr.name.split(), expr.line, expr.column
@@ -370,7 +374,7 @@ class Interpreter:
         local = self.env.lookup(expr.verb_name)
         if isinstance(local, FunctionValue):
             args = [self.evaluate(e) for e in expr.args]
-            return apply_verb(self, local.name, local.def_, args, expr.line, expr.column)
+            return invoke_function_value(self, local, args, expr.line, expr.column)
         if local is not None:
             raise ProseTypeError(f'"{expr.verb_name}" is not a function', expr.line, expr.column)
         return self._call_verb(expr.verb_name, expr.args, expr.line, expr.column)
@@ -1113,6 +1117,186 @@ def should_map_over_list(definition, args):
     return slots[0]["type"] not in ("list", "dictionary")
 
 
+def match_type_strength(interp, arg, type_name):
+    """Type-match strength for overload specificity."""
+    if arg is None:
+        return 0
+    if type_name == "number":
+        return 3 if isinstance(arg, NumberValue) else 0
+    if type_name == "text":
+        return 3 if isinstance(arg, TextValue) else 0
+    if type_name == "list":
+        return 3 if isinstance(arg, ListValue) else 0
+    if type_name == "dictionary":
+        return 3 if isinstance(arg, DictionaryValue) else 0
+    if isinstance(arg, EntityValue) and arg.blueprint == type_name:
+        return 3
+    best = 0
+    if isinstance(arg, DictionaryValue):
+        ty = arg.get("type")
+        if ty is not None and interp.stringify(ty) == type_name:
+            best = max(best, 2)
+    rec = interp.env.get_discourse().entity_for(arg)
+    if rec:
+        if type_name in rec["aliases"]:
+            best = max(best, 2)
+        for alias in rec["aliases"]:
+            parts = re.split(r"\s+", alias)
+            if parts and parts[-1] == type_name:
+                best = max(best, 1)
+    return best
+
+
+def describe_arg_types(args):
+    names = []
+    for arg in args:
+        if arg is not None and hasattr(arg, "type_name"):
+            names.append(arg.type_name())
+        else:
+            names.append("nothing")
+    return "(" + ", ".join(names) + ")"
+
+
+def describe_verb_signature(definition):
+    if isinstance(definition.slots, list):
+        return "(" + ", ".join(slot["type"] for slot in definition.slots) + ")"
+    if isinstance(definition.params, list):
+        return "(" + ", ".join(str(param) for param in definition.params) + ")"
+    return "(...)"
+
+
+def no_overload_error(verb_name, definitions, args, line, column):
+    expected = " or ".join(describe_verb_signature(definition) for definition in definitions)
+    return ProseTypeError(
+        f'Verb "{verb_name}" has no matching overload for {describe_arg_types(args)}; expected {expected}',
+        line,
+        column,
+    )
+
+
+def ambiguous_overload_error(verb_name, matches, args, line, column):
+    options = " or ".join(describe_verb_signature(match["def"]) for match in matches)
+    return ProseTypeError(
+        f'Verb "{verb_name}" is ambiguous for {describe_arg_types(args)}; matches {options}',
+        line,
+        column,
+    )
+
+
+def match_overload_candidates(interp, definitions, args):
+    matches = []
+    for definition in definitions:
+        if definition.native:
+            matches.append({"def": definition, "strengths": [0 for _ in args]})
+            continue
+        if isinstance(definition.slots, list):
+            slots = definition.slots
+        else:
+            slots = [{"role": None, "type": param} for param in definition.params]
+        if len(slots) != len(args):
+            continue
+        strengths = []
+        ok = True
+        for slot, arg in zip(slots, args):
+            strength = match_type_strength(interp, arg, slot["type"])
+            if strength == 0:
+                ok = False
+                break
+            strengths.append(strength)
+        if ok:
+            matches.append({"def": definition, "strengths": strengths})
+    return matches
+
+
+def pick_most_specific_overload(matches):
+    for candidate in matches:
+        dominates_all = True
+        for other in matches:
+            if other is candidate:
+                continue
+            strictly = False
+            ok = True
+            for cand_score, other_score in zip(candidate["strengths"], other["strengths"]):
+                if cand_score < other_score:
+                    ok = False
+                    break
+                if cand_score > other_score:
+                    strictly = True
+            if not ok or not strictly:
+                dominates_all = False
+                break
+        if dominates_all:
+            return candidate["def"]
+    return None
+
+
+def select_overload(interp, verb_name, definitions, args, line, column):
+    """Select an overload for evaluated arguments; single defs pass through."""
+    if len(definitions) == 1:
+        return definitions[0]
+    matches = match_overload_candidates(interp, definitions, args)
+    if not matches:
+        raise no_overload_error(verb_name, definitions, args, line, column)
+    if len(matches) == 1:
+        return matches[0]["def"]
+    best = pick_most_specific_overload(matches)
+    if best is not None:
+        return best
+    raise ambiguous_overload_error(verb_name, matches, args, line, column)
+
+
+def try_select_overload(interp, verb_name, definitions, args, line, column):
+    """Return a matching overload or None; ambiguity still raises."""
+    if len(definitions) == 1:
+        return definitions[0]
+    matches = match_overload_candidates(interp, definitions, args)
+    if not matches:
+        return None
+    if len(matches) == 1:
+        return matches[0]["def"]
+    best = pick_most_specific_overload(matches)
+    if best is not None:
+        return best
+    raise ambiguous_overload_error(verb_name, matches, args, line, column)
+
+
+def invoke_verb_defs(interp, verb_name, definitions, args, line, column):
+    """Invoke an overload set with evaluated arguments, mapping lists as needed."""
+    if len(definitions) == 1:
+        return apply_verb(interp, verb_name, definitions[0], args, line, column)
+    definition = try_select_overload(interp, verb_name, definitions, args, line, column)
+    if definition is not None:
+        return apply_verb(interp, verb_name, definition, args, line, column)
+    if args and isinstance(args[0], ListValue):
+        rest = args[1:]
+        out = ListValue()
+        for item in args[0].items:
+            item_args = [item] + rest
+            item_def = select_overload(interp, verb_name, definitions, item_args, line, column)
+            out.push(apply_verb(interp, verb_name, item_def, item_args, line, column))
+        finish_verb_result(interp, verb_name, out)
+        return out
+    raise no_overload_error(verb_name, definitions, args, line, column)
+
+
+def invoke_verb(interp, verb_name, args, line, column):
+    definitions = interp.env.lookup_verb_defs(verb_name)
+    if not definitions:
+        raise NameError(f'Verb "{verb_name}" is not defined', line, column)
+    return invoke_verb_defs(interp, verb_name, definitions, args, line, column)
+
+
+def invoke_function_value(interp, fn, args, line, column):
+    if fn.defs and len(fn.defs) > 1:
+        return invoke_verb_defs(interp, fn.name, fn.defs, args, line, column)
+    if fn.def_ is not None:
+        return apply_verb(interp, fn.name, fn.def_, args, line, column)
+    definitions = interp.env.lookup_verb_defs(fn.name)
+    if definitions:
+        return invoke_verb_defs(interp, fn.name, definitions, args, line, column)
+    raise NameError(f'Verb "{fn.name}" is not defined', line, column)
+
+
 def call_verb(interp, verb_name, arg_exprs, line, column, implied=None):
     args = [interp.evaluate(e) for e in arg_exprs]
     if implied is not None:
@@ -1121,10 +1305,7 @@ def call_verb(interp, verb_name, arg_exprs, line, column, implied=None):
         last = implied_value(interp)
         if last:
             args = [last]
-    definition = interp.env.lookup_verb(verb_name)
-    if not definition:
-        raise NameError(f'Verb "{verb_name}" is not defined', line, column)
-    return apply_verb(interp, verb_name, definition, args, line, column)
+    return invoke_verb(interp, verb_name, args, line, column)
 
 
 def apply_verb(interp, verb_name, definition, args, line, column):

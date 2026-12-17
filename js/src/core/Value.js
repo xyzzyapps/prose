@@ -234,12 +234,16 @@ export class ShellResultValue extends Value {
 export class FunctionValue extends Value {
   /**
    * @param {string} name
-   * @param {object} def resolved verb definition
+   * @param {object|null} def resolved verb definition for a closure or single overload
+   * @param {object[]|null} [defs] overload set for an overloaded named verb
    */
-  constructor(name, def) {
+  constructor(name, def, defs = null) {
     super();
     this.name = name;
+    /** @type {object|null} */
     this.def = def;
+    /** @type {object[]|null} */
+    this.defs = defs && defs.length > 0 ? defs : null;
   }
 
   typeName() {

@@ -194,6 +194,24 @@ Feature: Concurrent tasks, timers, events, and workers
     When the program runs
     Then the output is "hi ada"
 
+  Scenario: Overloaded verbs dispatch across async and sync branches
+    Given a Prose program
+      """
+      to compute a number
+          wait 0.01 seconds.
+          return the number + 1.
+      to compute a text
+          return the text followed by "!".
+      print await compute(2).
+      print await compute("abc").
+      """
+    When the program runs
+    Then the output is
+      """
+      3
+      abc!
+      """
+
   Scenario: One-shot timer
     Given a Prose program
       """

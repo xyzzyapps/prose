@@ -66,9 +66,10 @@ def repl():
                 print(f"{name} ({value.type_name()}) = {value}")
             continue
         if trimmed == ".verbs":
-            for name, definition in runtime.env.verbs.items():
-                kind = "native" if definition.native else "user"
-                print(f"{name} ({kind})")
+            for name, definitions in runtime.env.verbs.items():
+                for definition in definitions:
+                    kind = "native" if definition.native else "user"
+                    print(f"{name} ({kind})")
             continue
         if trimmed == ".pwd":
             print(runtime.env.get_cwd())

@@ -52,6 +52,19 @@ Feature: Error handling
     When the program runs
     Then it fails with "TypeError" containing "expected a person"
 
+  Scenario: Overloaded verb rejects unmatched argument types
+    Given a Prose program
+      """
+      to describe a number
+          return "num".
+      to describe a text
+          return "txt".
+      a person named ada exists.
+      print describe(ada).
+      """
+    When the program runs
+    Then it fails with "TypeError" containing "no matching overload"
+
   Scenario: Unknown comparator phrase
     Given a Prose program
       """

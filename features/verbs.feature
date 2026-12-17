@@ -245,3 +245,147 @@ Feature: Verbs and comparators
       ada
       bob
       """
+
+  Scenario: Overloaded verb dispatches on argument types
+    Given a Prose program
+      """
+      to describe a number
+          return "num ${number}".
+      to describe a text
+          return "txt ${text}".
+      print describe(3).
+      print describe("hi").
+      """
+    When the program runs
+    Then the output is
+      """
+      num 3
+      txt hi
+      """
+
+  Scenario: Overloaded command calls dispatch by roles and types
+    Given a Prose program
+      """
+      to move a number from a number to a number
+          return the from number + the to number.
+      to move a text from a text to a text
+          return the from text followed by "-" followed by the to text.
+      move 5 from 1 to 2.
+      print it.
+      move "a" to "b" from "c".
+      print it.
+      """
+    When the program runs
+    Then the output is
+      """
+      3
+      c-b
+      """
+
+  Scenario: Overloaded verbs dispatch by arity
+    Given a Prose program
+      """
+      to total a number
+          return the number.
+      to total a number using a number
+          return the number plus the using number.
+      print total(5).
+      print total(5, 3).
+      total 5.
+      print it.
+      total 5 using 3.
+      print it.
+      """
+    When the program runs
+    Then the output is
+      """
+      5
+      8
+      5
+      8
+      """
+
+  Scenario: Overloaded verbs dispatch on custom entity types
+    Given a Prose program
+      """
+      to show a person
+          return "person".
+      to show a client
+          return "client".
+      a person named ada exists.
+      a client named bob exists.
+      print show(ada).
+      print show(bob).
+      """
+    When the program runs
+    Then the output is
+      """
+      person
+      client
+      """
+
+  Scenario: Redefining the same overload replaces it
+    Given a Prose program
+      """
+      to pick a number
+          return 1.
+      to pick a number
+          return 2.
+      to pick a text
+          return 3.
+      print pick(0).
+      print pick("x").
+      """
+    When the program runs
+    Then the output is
+      """
+      2
+      3
+      """
+
+  Scenario: First-class overloaded verb dispatches under map
+    Given a Prose program
+      """
+      to code a number
+          return the number times 10.
+      to code a text
+          return length(the text).
+      list named xs exists.
+      xs contains 2, "abc", and 3.
+      print map(xs, code).
+      """
+    When the program runs
+    Then the output is "[20, 3, 30]"
+
+  Scenario: Overloaded verb maps over a list when no list overload exists
+    Given a Prose program
+      """
+      to twice a number
+          return the number * 2.
+      to twice a text
+          return the text followed by the text.
+      list named xs exists.
+      xs contains 1, 2, and 3.
+      print twice(xs).
+      """
+    When the program runs
+    Then the output is "[2, 4, 6]"
+
+  Scenario: User overload replaces a built-in comparator
+    Given a Prose program
+      """
+      to is-divisible-by a number using a number
+          return the number is equal to the using number.
+      if 6 is divisible by 6
+          print "custom".
+      if 6 is divisible by 3
+          print "bad".
+      otherwise
+          print "builtin".
+      """
+    When the program runs
+    Then the output is
+      """
+      custom
+      builtin
+      """
